@@ -24,14 +24,16 @@ const fileArg = args.find((a) => !a.startsWith('--'))
 // Penting: skrip ini dijalankan di terminal biasa, jadi env dari start.bat belum tentu ada.
 function parseEnvSources() {
   const out = {}
+  const files = []
   const expand = (v) => v
     .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, k) => process.env[k] ?? '')
     .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, a, b) => process.env[a || b] ?? '')
     .replace(/^~(?=$|[\\/])/, process.env.USERPROFILE || process.env.HOME || '')
-  // start.bat diprioritaskan (Windows); start.sh hanya mengisi yang belum ada.
+  // start.bat diprioritaskan (Windows); start.sh hanya bila ada (Linux/Mac).
   for (const name of ['start.bat', 'start.sh']) {
     let raw = ''
     try { raw = fs.readFileSync(name, 'utf8') } catch { continue }
+    files.push(name)
     for (const line of raw.split(/\r?\n/)) {
       const m = name.endsWith('.bat')
         ? line.match(/^\s*set\s+"?([A-Za-z_][A-Za-z0-9_]*)=(.*?)"?\s*$/i)
@@ -42,11 +44,12 @@ function parseEnvSources() {
       if (out[key] === undefined) out[key] = expand(val)
     }
   }
-  return out
+  return { values: out, files }
 }
-const fromFiles = parseEnvSources()
+const envSource = parseEnvSources()
+const fromFiles = envSource.values
 const envVal = (k) => String(process.env[k] ?? fromFiles[k] ?? '').trim()
-const hasEnvSource = Object.keys(fromFiles).length > 0
+const hasEnvSource = envSource.files.length > 0
 
 const mask = (s, keep = 4) => (s.length <= keep * 2 ? '*'.repeat(s.length) : s.slice(0, keep) + '…' + s.slice(-keep))
 
@@ -65,7 +68,7 @@ const warns = []    // peringatan saja
 // ===== Cek kredensial bot =====
 function checkCredentials() {
   const lines = []
-  const note = hasEnvSource ? ' (env + start.bat/start.sh)' : ' (env saja)'
+  const note = hasEnvSource ? ` (env + ${envSource.files.join(' + ')})` : ' (env saja)'
   lines.push(`\n🔑 Kredensial bot${note}`)
 
   const bot = envVal('BOT_NUMBER')
@@ -84,7 +87,7 @@ function checkCredentials() {
   } else {
     const ok = /PHPSESSID=/.test(pix)
     if (!ok) warns.push('PIXIV_COOKIE tidak berisi "PHPSESSID=". Salin nilai cookie dari browser apa adanya.')
-    if (/^["'\s]|["'\s]$|[\r\n]/.test(pix)) warns.push('PIXIV_COOKIE punya kutip/spasi/baris baru di tepi (sering terjadi di start.sh).')
+    if (/^["'\s]|["'\s]$|[\r\n]/.test(pix)) warns.push('PIXIV_COOKIE punya kutip/spasi/baris baru di tepi (sering terjadi saat menyalin ke file start).')
     lines.push(`   PIXIV_COOKIE     : ada (${mask(pix, 6)}, ${pix.length} karakter) ${ok ? '✓' : '⚠'}`)
   }
 

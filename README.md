@@ -24,16 +24,16 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 
 1. `npm install` (sekaligus setelah `git pull` bila `package.json` berubah).
 2. Salin `start.example.bat` → **`start.bat`**, lalu isi minimal `BOT_NUMBER` dan `OWNER`. Opsional: `OWNER_LID`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`.
-   Di Linux/Mac: salin `start.example.sh` → `start.sh` (`chmod +x start.sh`), lalu `./start.sh`.
+   Repo ini fokus Windows (`start.bat`). Kalau mau jalan di Linux/Mac, `start.example.sh` masih disediakan: salin jadi `start.sh`, `chmod +x start.sh`, lalu `./start.sh`.
 3. Jalankan `start.bat`. Saat pertama kali, bot menanyakan cara login: **1 = kode pairing**, **2 = QR code**.
    - Kode pairing: WhatsApp nomor bot → **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon** → masukkan kode 8 digit.
    - QR: scan lewat **Tautkan perangkat**.
    - Bisa dipaksa tanpa prompt lewat env `LOGIN_MODE=qr` atau `LOGIN_MODE=kode`.
 4. Folder **`auth/`** dibuat otomatis dan menyimpan sesi login. **Jangan di-commit atau dibagikan** — siapa pun yang punya folder ini bisa memakai bot.
 5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
-6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat`/`start.sh` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
+6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
 
-**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `start.sh`, `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`. Tanpa `start.bat`/`start.sh`, bot tidak akan jalan — itu bukan bug.
+**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`. Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
 
 ---
 
@@ -45,7 +45,7 @@ C:\stickerbot\
 │                      handle() (routing pesan), auth/backup, koneksi, shutdown. (~1.250 baris)
 ├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu menjalankan virgobot8.js
 ├─ start.example.bat   contoh start.bat tanpa data pribadi (yang ini yang ada di repo)
-├─ start.sh / start.example.sh   versi Linux/Mac
+├─ start.example.sh    contoh versi Linux/Mac (opsional; tidak dipakai di Windows)
 ├─ restore-auth.js     pulihkan auth/ dari auth_backup/ (bot harus mati): `node restore-auth.js [list|2]`
 ├─ cek-cookies.js      diagnosa cookies.txt + env/API: `node cek-cookies.js [file] [--fix] [--live]`
 ├─ modul\
