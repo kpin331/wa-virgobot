@@ -1,0 +1,21 @@
+{
+  "name": "stickerbot",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.2",
+    "jimp": "^1.7.0",
+    "jsqr": "^1.4.0",
+    "node-webpmux": "^3.2.1",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "ytmusic-api": "^6.0.0"
+  }
+}

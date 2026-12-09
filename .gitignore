@@ -1,0 +1,34 @@
+# ============================================
+#  JANGAN COMMIT FILE RAHASIA / BESAR
+# ============================================
+
+# Dependensi (di-install ulang pakai npm install)
+node_modules/
+
+# Sesi WhatsApp = kunci login bot. Kalau bocor, orang bisa pakai bot kamu.
+auth/
+auth_backup/
+tmp/
+
+# Kredensial & pengaturan pribadi
+start.bat
+start.sh
+.env
+cookies.txt
+*.log
+
+# Data pemain / data pribadi
+user.json
+dataplayerjudol.json
+inves.json
+fx.json
+afk.json
+taruhan.json
+
+# Hasil download (foto/video pribadi)
+gallery-dl/
+
+# File sampah OS
+Thumbs.db
+desktop.ini
+.DS_Store
