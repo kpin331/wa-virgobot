@@ -7,13 +7,45 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 
 ---
 
+## 0. Instalasi & menjalankan (PC baru / hasil clone)
+
+**Kebutuhan:**
+
+| Wajib | Keterangan |
+|---|---|
+| Node.js **20+** (disarankan 22/24) | Baileys 7 menolak Node lebih lama. Cek: `node -v` |
+| `ffmpeg` di PATH | Konversi video/audio/gif, stiker animasi, `.tomp3`, `.togif` |
+| `yt-dlp` + `gallery-dl` di PATH | `.dl .play .spotify .nnd .sauce` dan tautan platform. Tanpa ini fitur unduh gagal (galat "Command failed") |
+| Python + pip | Untuk memasang `yt-dlp` dan `gallery-dl` |
+
+**Opsional:** [Ollama](https://ollama.com) + model (default `gemma3:270m`, lihat `ai_config.json`) untuk `.ai`. Login QR tidak perlu memasang apa pun — `qrcode-terminal` sudah ada di `package.json`.
+
+**Langkah:**
+
+1. `npm install` (sekaligus setelah `git pull` bila `package.json` berubah).
+2. Salin `start.example.bat` → **`start.bat`**, lalu isi minimal `BOT_NUMBER` dan `OWNER`. Opsional: `OWNER_LID`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`.
+   Di Linux/Mac: salin `start.example.sh` → `start.sh` (`chmod +x start.sh`), lalu `./start.sh`.
+3. Jalankan `start.bat`. Saat pertama kali, bot menanyakan cara login: **1 = kode pairing**, **2 = QR code**.
+   - Kode pairing: WhatsApp nomor bot → **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon** → masukkan kode 8 digit.
+   - QR: scan lewat **Tautkan perangkat**.
+   - Bisa dipaksa tanpa prompt lewat env `LOGIN_MODE=qr` atau `LOGIN_MODE=kode`.
+4. Folder **`auth/`** dibuat otomatis dan menyimpan sesi login. **Jangan di-commit atau dibagikan** — siapa pun yang punya folder ini bisa memakai bot.
+5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
+
+**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `start.sh`, `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`. Tanpa `start.bat`/`start.sh`, bot tidak akan jalan — itu bukan bug.
+
+---
+
 ## 1. Peta folder & file
 
 ```
 C:\stickerbot\
 ├─ virgobot8.js        INTI: pengaturan, menu, .menu, .aktif/.nonaktif, loader modul,
-│                      handle() (routing pesan), auth/backup, koneksi, shutdown. (~1.360 baris)
+│                      handle() (routing pesan), auth/backup, koneksi, shutdown. (~1.250 baris)
 ├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu menjalankan virgobot8.js
+├─ start.example.bat   contoh start.bat tanpa data pribadi (yang ini yang ada di repo)
+├─ start.sh / start.example.sh   versi Linux/Mac
+├─ restore-auth.js     pulihkan auth/ dari auth_backup/ (bot harus mati): `node restore-auth.js [list|2]`
 ├─ modul\
 │  ├─ _inti\           MESIN BERSAMA (bukan perintah). Di-require langsung oleh virgobot8.js. Lihat §4.
 │  ├─ <fitur>\index.js MODUL FITUR gaya baru (satu fitur satu folder). Dimuat otomatis.
@@ -27,7 +59,8 @@ C:\stickerbot\
 ├─ afk.json            data AFK
 ├─ inves.json / fx.json / ai_config.json   data modul inves, fx, ai
 ├─ auth\ auth_backup\  sesi WhatsApp + cadangannya (JANGAN dihapus/di-commit)
-├─ tmp\ cache\ testowners\   file sementara, cache unduhan/stiker, data owner uji (dibuat otomatis)
+├─ tmp\                file sementara + cache unduhan/stiker (dibuat otomatis, aman dihapus)
+├─ testowners\         data owner uji (dibuat otomatis oleh .testowner)
 ├─ menu.jpg  sambutmember.jpg  meme.ttf   aset opsional
 └─ bot.lock            kunci satu-instance (hapus manual kalau bot mati paksa dan bilang "sudah berjalan")
 ```
@@ -242,7 +275,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ## 6. Konfigurasi
 
-**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (default 2), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`, `SA_KEEP`, `SA_SIDECAR`.
+**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (default 2), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`, `SA_KEEP`, `SA_SIDECAR`.
 
 **`config.json`** (default di `loadConf()`): `groups` (grup aktif), `blacklist`, `privateBot`, `pack`/`author`, `nsfwPixiv`, `limitSa`, `fps`, `slotMode` (`off` = adaptif, `on`, `gacor`, `rtp`; dibaca `slotModeOf`), `slotRtp` (0-321, dipakai saat mode `rtp`, default 95; >= 320,6 = semua spin menang), `slotNormal` (turunan: `true` untuk semua mode selain `off`, disinkronkan otomatis). Diatur lewat `.settingslot`. Ditambah oleh perintah keamanan: `antiLink` (daftar grup) dan `antiTelepon` (true/false). Dibaca lewat `loadConf()`, ditulis lewat `saveConf()`.
 
