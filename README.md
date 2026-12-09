@@ -31,6 +31,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
    - Bisa dipaksa tanpa prompt lewat env `LOGIN_MODE=qr` atau `LOGIN_MODE=kode`.
 4. Folder **`auth/`** dibuat otomatis dan menyimpan sesi login. **Jangan di-commit atau dibagikan** — siapa pun yang punya folder ini bisa memakai bot.
 5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
+6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat`/`start.sh` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
 
 **File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `start.sh`, `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`. Tanpa `start.bat`/`start.sh`, bot tidak akan jalan — itu bukan bug.
 
@@ -46,6 +47,7 @@ C:\stickerbot\
 ├─ start.example.bat   contoh start.bat tanpa data pribadi (yang ini yang ada di repo)
 ├─ start.sh / start.example.sh   versi Linux/Mac
 ├─ restore-auth.js     pulihkan auth/ dari auth_backup/ (bot harus mati): `node restore-auth.js [list|2]`
+├─ cek-cookies.js      diagnosa cookies.txt + env/API: `node cek-cookies.js [file] [--fix] [--live]`
 ├─ modul\
 │  ├─ _inti\           MESIN BERSAMA (bukan perintah). Di-require langsung oleh virgobot8.js. Lihat §4.
 │  ├─ <fitur>\index.js MODUL FITUR gaya baru (satu fitur satu folder). Dimuat otomatis.
@@ -227,7 +229,8 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | Unduhan `.dl .ig .yt .tt .fb .x .nnd` | `unduh/index.js` + `_inti/unduh.js` (`downloadVideo`, `tryGalleryFallback`, `ytdlpWhy`); yt-dlp/gallery-dl harus ada di PATH |
 | Balasan angka unduhan/.play/.sauce tidak jalan | `unduh/kit.js` (`pending`), `dlPending/playPending/saucePending` di `_inti/unduh.js`; dipanggil dari `handle()` langkah 7 |
 | `.play` / `.spotify` | `_inti/unduh.js` (`searchSongsYtm`, `downloadMusic`, `spotifyResolve`) |
-| `.pin` / `.pixiv` | `gambar/index.js` + `_inti/gambar.js`; cookie `PIXIV_COOKIE` |
+| `.pin` / `.pixiv` | `gambar/index.js` + `_inti/gambar.js`; cookie `PIXIV_COOKIE` (nilai harus diawali `PHPSESSID=`) |
+| Cookie/API terasa tidak jalan (IG/FB/X/Nico minta login, `.sauce`, Pixiv R-18, `.ai`) | `node cek-cookies.js` → baca temuan; `--fix` merapikan cookie, `--live` tes SauceNAO/Pixiv/Ollama |
 | `.sauce` | `_inti/unduh.js` (`sauceNaoSearch`, `traceMoeSearch`); `SAUCENAO_API_KEY` |
 | AFK tidak muncul/tidak dicabut | `_inti/afk.js` (`afkOnMessage`), dipanggil di `handle()` langkah 3; data `afk.json`; perintah `afk/index.js` |
 | Sambutan member baru | `_inti/grup.js` (`welcomeMembers`); event di `start()`; pengaturan `.sambutmember` di `grup/index.js`; gambar `sambutmember.jpg` |
@@ -275,7 +278,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ## 6. Konfigurasi
 
-**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (default 2), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`, `SA_KEEP`, `SA_SIDECAR`.
+**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (default 2), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES` (jalur `cookies.txt`; **tanpa ini bot mengabaikan cookies.txt**), `SA_KEEP`, `SA_SIDECAR`.
 
 **`config.json`** (default di `loadConf()`): `groups` (grup aktif), `blacklist`, `privateBot`, `pack`/`author`, `nsfwPixiv`, `limitSa`, `fps`, `slotMode` (`off` = adaptif, `on`, `gacor`, `rtp`; dibaca `slotModeOf`), `slotRtp` (0-321, dipakai saat mode `rtp`, default 95; >= 320,6 = semua spin menang), `slotNormal` (turunan: `true` untuk semua mode selain `off`, disinkronkan otomatis). Diatur lewat `.settingslot`. Ditambah oleh perintah keamanan: `antiLink` (daftar grup) dan `antiTelepon` (true/false). Dibaca lewat `loadConf()`, ditulis lewat `saveConf()`.
 

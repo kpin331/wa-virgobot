@@ -1,28 +1,138 @@
 #!/usr/bin/env node
-// Pengecek & perapi file cookies.txt (format Netscape) untuk yt-dlp dan gallery-dl.
+// Diagnosa cookies & kredensial bot: cookies.txt (Netscape) untuk yt-dlp/gallery-dl,
+// plus cek env penting (BOT_NUMBER, OWNER, PIXIV_COOKIE, SAUCENAO_API_KEY, GDL_COOKIES).
 //
 // Pakai:
-//   node cek-cookies.js C:\stickerbot\cookies.txt          -> hanya memeriksa, TIDAK mengubah apa pun
-//   node cek-cookies.js C:\stickerbot\cookies.txt --fix    -> bikin cadangan, lalu menulis file yang sudah dirapikan
+//   node cek-cookies.js                          -> file dari GDL_COOKIES / cookies.txt
+//   node cek-cookies.js C:\stickerbot\cookies.txt
+//   node cek-cookies.js cookies.txt --fix        -> rapikan (cadangan dibuat dulu)
+//   node cek-cookies.js cookies.txt --live       -> tes sungguhan ke SauceNAO, Pixiv, Ollama
 //
-// Nilai cookie (isi sessionid dan sejenisnya) TIDAK pernah dicetak ke layar, hanya nama dan jumlahnya.
+// Nilai rahasia (cookie, API key, nomor) TIDAK pernah dicetak utuh: hanya awalan/akhiran
+// dan panjangnya, supaya aman ditempel ke chat/tiket bantuan.
 
 const fs = require('fs')
 const os = require('os')
+const path = require('path')
 
-const file = process.argv[2]
-const fix = process.argv.includes('--fix')
-if (!file || file.startsWith('--')) {
-  console.log('Pakai: node cek-cookies.js <jalur cookies.txt> [--fix]')
-  process.exit(1)
+const args = process.argv.slice(2)
+const fix = args.includes('--fix')
+const live = args.includes('--live')
+const fileArg = args.find((a) => !a.startsWith('--'))
+
+// ===== Baca nilai dari environment + start.bat / start.sh =====
+// Penting: skrip ini dijalankan di terminal biasa, jadi env dari start.bat belum tentu ada.
+function parseEnvSources() {
+  const out = {}
+  const expand = (v) => v
+    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, k) => process.env[k] ?? '')
+    .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, a, b) => process.env[a || b] ?? '')
+    .replace(/^~(?=$|[\\/])/, process.env.USERPROFILE || process.env.HOME || '')
+  // start.bat diprioritaskan (Windows); start.sh hanya mengisi yang belum ada.
+  for (const name of ['start.bat', 'start.sh']) {
+    let raw = ''
+    try { raw = fs.readFileSync(name, 'utf8') } catch { continue }
+    for (const line of raw.split(/\r?\n/)) {
+      const m = name.endsWith('.bat')
+        ? line.match(/^\s*set\s+"?([A-Za-z_][A-Za-z0-9_]*)=(.*?)"?\s*$/i)
+        : line.match(/^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)=('[^']*'|"[^"]*"|[^\s#]+)/)
+      if (!m) continue
+      const key = m[1]
+      const val = m[2].replace(/^(['"])(.*)\1$/, '$2').trim()
+      if (out[key] === undefined) out[key] = expand(val)
+    }
+  }
+  return out
 }
+const fromFiles = parseEnvSources()
+const envVal = (k) => String(process.env[k] ?? fromFiles[k] ?? '').trim()
+const hasEnvSource = Object.keys(fromFiles).length > 0
 
-let buf
-try { buf = fs.readFileSync(file) } catch (e) { console.log('❌ Tidak bisa membaca file:', e.message); process.exit(1) }
-let text = buf.toString('utf8')
+const mask = (s, keep = 4) => (s.length <= keep * 2 ? '*'.repeat(s.length) : s.slice(0, keep) + '…' + s.slice(-keep))
+
+// ===== Lokasi cookies.txt =====
+function resolveCookieFile() {
+  if (fileArg) return fileArg
+  const fromEnv = envVal('GDL_COOKIES')
+  if (fromEnv) return fromEnv
+  return 'cookies.txt'
+}
+const file = resolveCookieFile()
 
 const problems = [] // masalah yang bisa bikin yt-dlp / gallery-dl gagal
 const warns = []    // peringatan saja
+
+// ===== Cek kredensial bot =====
+function checkCredentials() {
+  const lines = []
+  const note = hasEnvSource ? ' (env + start.bat/start.sh)' : ' (env saja)'
+  lines.push(`\n🔑 Kredensial bot${note}`)
+
+  const bot = envVal('BOT_NUMBER')
+  const owner = envVal('OWNER')
+  if (!bot) problems.push('BOT_NUMBER kosong: bot langsung keluar saat dijalankan.')
+  else if (!/^62\d{8,14}$/.test(bot)) warns.push(`BOT_NUMBER tidak diawali 62 / panjang aneh (${mask(bot)}).`)
+  if (!owner) problems.push('OWNER kosong: bot langsung keluar saat dijalankan.')
+
+  lines.push(`   BOT_NUMBER       : ${bot ? 'ada (' + mask(bot) + ')' : '❌ KOSONG'}`)
+  lines.push(`   OWNER            : ${owner ? 'ada (' + mask(owner) + ')' : '❌ KOSONG'}`)
+
+  // Pixiv: dipakai .pixiv/.pin. Isinya harus cookie mentah "PHPSESSID=..."
+  const pix = envVal('PIXIV_COOKIE')
+  if (!pix) {
+    lines.push('   PIXIV_COOKIE     : kosong (opsional; hasil R-18 tidak muncul)')
+  } else {
+    const ok = /PHPSESSID=/.test(pix)
+    if (!ok) warns.push('PIXIV_COOKIE tidak berisi "PHPSESSID=". Salin nilai cookie dari browser apa adanya.')
+    if (/^["'\s]|["'\s]$|[\r\n]/.test(pix)) warns.push('PIXIV_COOKIE punya kutip/spasi/baris baru di tepi (sering terjadi di start.sh).')
+    lines.push(`   PIXIV_COOKIE     : ada (${mask(pix, 6)}, ${pix.length} karakter) ${ok ? '✓' : '⚠'}`)
+  }
+
+  // SauceNAO: dipakai .sauce. Format resmi 40 karakter hex.
+  const sa = envVal('SAUCENAO_API_KEY')
+  if (!sa) {
+    lines.push('   SAUCENAO_API_KEY : kosong (opsional; .sauce tidak bisa dipakai)')
+  } else {
+    const ok = /^[0-9a-f]{40}$/i.test(sa)
+    if (!ok) warns.push('SAUCENAO_API_KEY bukan 40 karakter hex; kemungkinan salah salin.')
+    lines.push(`   SAUCENAO_API_KEY : ada (${mask(sa)}, ${sa.length} karakter) ${ok ? '✓' : '⚠'}`)
+  }
+
+  // GDL_COOKIES: jalur file yang benar-benar dipakai bot (yt-dlp & gallery-dl).
+  const gdl = envVal('GDL_COOKIES')
+  if (!gdl) {
+    if (fs.existsSync('cookies.txt')) warns.push('GDL_COOKIES belum diisi: cookies.txt ADA tapi bot TIDAK akan memakainya. Isi GDL_COOKIES di start.bat.')
+    else lines.push('   GDL_COOKIES      : kosong (bot mengunduh tanpa login)')
+  } else if (!fs.existsSync(gdl)) {
+    problems.push(`GDL_COOKIES menunjuk ke file yang tidak ada: ${gdl}`)
+    lines.push(`   GDL_COOKIES      : ❌ tidak ditemukan (${gdl})`)
+  } else {
+    lines.push(`   GDL_COOKIES      : ada (${gdl}) ✓`)
+    if (path.resolve(gdl) !== path.resolve(file)) {
+      warns.push(`File yang diperiksa sekarang (${file}) BUKAN file yang dipakai bot (${gdl}).`)
+    }
+  }
+
+  const cfgPath = 'ai_config.json'
+  try {
+    const ai = JSON.parse(fs.readFileSync(cfgPath, 'utf8'))
+    if (ai.model) lines.push(`   .ai model        : ${ai.model} (butuh Ollama, cek dengan --live)`)
+  } catch {}
+
+  console.log(lines.join('\n'))
+}
+checkCredentials()
+
+// ===== Analisis cookies.txt =====
+let buf
+try { buf = fs.readFileSync(file) }
+catch (e) {
+  console.log(`\n❌ Tidak bisa membaca file cookies: ${file}`)
+  console.log('   ' + e.message)
+  console.log('   Isi GDL_COOKIES di start.bat, atau berikan jalur: node cek-cookies.js "C:\\stickerbot\\cookies.txt"')
+  process.exit(2)
+}
+let text = buf.toString('utf8')
 
 // ---- BOM & akhir baris ----
 if (text.charCodeAt(0) === 0xfeff) { problems.push('File diawali BOM (tanda UTF-8 yang ditambahkan Notepad). Header jadi tidak terbaca.'); text = text.slice(1) }
@@ -54,9 +164,9 @@ rawLines.forEach((raw, i) => {
     if (alt.length === 7) { f = alt; spaceFixed++ } // tab berubah jadi spasi
     else { badLines.push(lineNo); return }
   }
-  const [domain, flag, path, secure, expiry, name, value] = f
+  const [domain, flag, cookiePath, secure, expiry, name, value] = f
   if (!/^(TRUE|FALSE)$/.test(flag) || !/^(TRUE|FALSE)$/.test(secure) || !/^-?\d+$/.test(expiry) || !name) { badLines.push(lineNo); return }
-  cookies.push({ domain, flag, path, secure, expiry: Number(expiry), name, value, line: lineNo })
+  cookies.push({ domain, flag, path: cookiePath, secure, expiry: Number(expiry), name, value, line: lineNo })
 })
 if (spaceFixed) problems.push(`${spaceFixed} baris memakai spasi, bukan tab, sebagai pemisah kolom (editor mengubah tab jadi spasi).`)
 if (badLines.length) problems.push(`${badLines.length} baris tidak bisa dibaca (kolom salah/rusak), baris nomor: ${badLines.slice(0, 15).join(', ')}${badLines.length > 15 ? ', ...' : ''}. Baris ini akan dibuang oleh --fix.`)
@@ -80,41 +190,110 @@ const now = Math.floor(Date.now() / 1000)
 const expired = unique.filter((c) => c.expiry > 0 && c.expiry < now)
 if (expired.length) warns.push(`${expired.length} cookie sudah kedaluwarsa: ` + expired.slice(0, 10).map((c) => `${c.name}@${c.domain.replace(/^#HttpOnly_/, '').replace(/^\./, '')}`).join(', '))
 
-// ---- cookie penting per situs ----
+// ---- cookie penting per situs (sesuai PLATFORMS di modul/_inti/unduh.js) ----
 const bare = (d) => d.replace(/^#HttpOnly_/, '').replace(/^\./, '').toLowerCase()
 const SITES = [
   { label: 'Instagram', match: 'instagram.com', need: ['sessionid', 'csrftoken', 'ds_user_id'] },
   { label: 'Facebook', match: 'facebook.com', need: ['c_user', 'xs'] },
   { label: 'X/Twitter', match: 'x.com', alt: 'twitter.com', need: ['auth_token', 'ct0'] },
   { label: 'TikTok', match: 'tiktok.com', need: [] },
+  { label: 'Niconico', match: 'nicovideo.jp', alt: 'nico.ms', need: ['user_session'] },
 ]
 console.log(`\n📄 ${file}`)
-console.log(`   ${cookies.length} baris cookie terbaca, ${unique.length} unik\n`)
+console.log(`   ${cookies.length} baris cookie terbaca, ${unique.length} unik`)
+console.log('   (YouTube sengaja tidak memakai cookie oleh bot; platform lain di atas.)')
 for (const s of SITES) {
   const mine = unique.filter((c) => { const d = bare(c.domain); return d === s.match || d.endsWith('.' + s.match) || (s.alt && (d === s.alt || d.endsWith('.' + s.alt))) })
-  if (!mine.length) continue
+  if (!mine.length) { if (s.need.length) console.log(`   ${s.label}: ❌ belum ada cookie`); continue }
   const names = new Set(mine.map((c) => c.name))
   const missing = s.need.filter((n) => !names.has(n))
   console.log(`   ${s.label}: ${mine.length} cookie (${[...names].slice(0, 12).join(', ')}${names.size > 12 ? ', ...' : ''})`)
   if (missing.length) warns.push(`${s.label}: cookie penting tidak ada: ${missing.join(', ')}. Ekspor ulang saat sedang login.`)
 }
 
-console.log()
-if (!problems.length) console.log('✅ Format file bersih, tidak ada masalah yang ditemukan.')
-else { console.log('❌ Masalah format yang ditemukan:'); problems.forEach((p) => console.log('   • ' + p)) }
-if (warns.length) { console.log('\n⚠️ Peringatan:'); warns.forEach((w) => console.log('   • ' + w)) }
+// ===== Tes langsung (opsional, hanya dengan --live) =====
+const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+async function fetchT(url, opts, ms) {
+  return fetch(url, { ...opts, signal: AbortSignal.timeout(ms) })
+}
+async function checkLive() {
+  console.log('\n🌐 Tes langsung (--live)')
+  const sa = envVal('SAUCENAO_API_KEY')
+  if (!sa) {
+    console.log('   SauceNAO : dilewati (SAUCENAO_API_KEY kosong)')
+  } else {
+    try {
+      const fd = new FormData()
+      fd.append('api_key', sa)
+      fd.append('output_type', '2')
+      fd.append('db', '999')
+      fd.append('file', new Blob([PNG_1PX], { type: 'image/png' }), 'cek.png')
+      const res = await fetchT('https://saucenao.com/search.php', { method: 'POST', body: fd }, 20000)
+      if (res.status === 403) warns.push('SauceNAO menolak API key (HTTP 403). Periksa SAUCENAO_API_KEY.')
+      else if (res.status === 429) warns.push('SauceNAO membatasi permintaan (HTTP 429); key belum bisa dipastikan, coba lagi nanti.')
+      else if (!res.ok) warns.push(`SauceNAO menjawab HTTP ${res.status}; key belum bisa dipastikan.`)
+      else console.log('   SauceNAO : ✅ key diterima (HTTP 200)')
+    } catch (e) { warns.push('SauceNAO tidak bisa dihubungi: ' + String(e.message).split('\n')[0]) }
+  }
+
+  const pix = envVal('PIXIV_COOKIE')
+  if (!pix) {
+    console.log('   Pixiv    : dilewati (PIXIV_COOKIE kosong)')
+  } else {
+    try {
+      const res = await fetchT('https://www.pixiv.net/ajax/search/artworks/blue%20archive?word=blue%20archive&order=date_d&mode=all&p=1&s_mode=s_tag&type=all&lang=en', {
+        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json', Referer: 'https://www.pixiv.net/', Cookie: pix },
+      }, 20000)
+      const uid = res.headers.get('x-userid')
+      if (!res.ok) warns.push(`Pixiv menjawab HTTP ${res.status}; cookie belum bisa dipastikan.`)
+      else if (!uid || uid === '0') warns.push('PIXIV_COOKIE tidak dianggap login oleh Pixiv (x-userid 0/kosong). Ekspor ulang cookie.')
+      else console.log(`   Pixiv    : ✅ cookie login (userid ${mask(uid)})`)
+    } catch (e) { warns.push('Pixiv tidak bisa dihubungi: ' + String(e.message).split('\n')[0]) }
+  }
+
+  let aiModel = ''
+  try { aiModel = JSON.parse(fs.readFileSync('ai_config.json', 'utf8')).model || '' } catch {}
+  try {
+    const res = await fetchT('http://127.0.0.1:11434/api/tags', {}, 5000)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const models = (data.models || []).map((m) => String(m.name || m.model || '')).filter(Boolean)
+    if (aiModel && !models.includes(aiModel)) warns.push(`Ollama jalan, tapi model "${aiModel}" tidak terpasang (ada: ${models.slice(0, 5).join(', ') || 'kosong'}). Jalankan: ollama pull ${aiModel}`)
+    else console.log(`   Ollama   : ✅ jalan (${models.length} model${aiModel ? ', ' + aiModel + ' ada' : ''})`)
+  } catch (e) {
+    warns.push('Ollama tidak terdeteksi di 127.0.0.1:11434 (opsional, hanya untuk .ai).')
+  }
+}
+
+// ===== Ringkasan =====
+function printSummary() {
+  console.log()
+  if (!problems.length) console.log('✅ Format cookies bersih, tidak ada masalah yang ditemukan.')
+  else { console.log('❌ Masalah yang ditemukan:'); problems.forEach((p) => console.log('   • ' + p)) }
+  if (warns.length) { console.log('\n⚠️ Peringatan:'); warns.forEach((w) => console.log('   • ' + w)) }
+}
 
 // ---- perbaikan ----
-if (!fix) {
-  if (problems.length) console.log('\nUntuk merapikan otomatis (cadangan dibuat dulu):\n   node cek-cookies.js "' + file + '" --fix')
-  process.exit(problems.length ? 2 : 0)
+function runFix() {
+  const eol = os.platform() === 'win32' ? '\r\n' : '\n'
+  const out = ['# Netscape HTTP Cookie File']
+  unique.forEach((c) => out.push([c.domain, c.flag, c.path, c.secure, c.expiry, c.name, c.value.trim()].join('\t')))
+  const backup = `${file}.bak-${new Date().toISOString().replace(/[:.]/g, '-')}`
+  fs.copyFileSync(file, backup)
+  fs.writeFileSync(file, out.join(eol) + eol, 'utf8') // UTF-8 tanpa BOM
+  console.log(`\n🛠️ Dirapikan: header ditulis ulang, akhir baris seragam (${eol === '\r\n' ? 'CRLF' : 'LF'}), pemisah kolom tab, duplikat dibuang.`)
+  console.log(`   Cadangan file asli: ${backup}`)
+  console.log('   Jalankan skrip ini sekali lagi (tanpa --fix) untuk memastikan hasilnya.')
 }
-const eol = os.platform() === 'win32' ? '\r\n' : '\n'
-const out = ['# Netscape HTTP Cookie File']
-unique.forEach((c) => out.push([c.domain, c.flag, c.path, c.secure, c.expiry, c.name, c.value.trim()].join('\t')))
-const backup = `${file}.bak-${new Date().toISOString().replace(/[:.]/g, '-')}`
-fs.copyFileSync(file, backup)
-fs.writeFileSync(file, out.join(eol) + eol, 'utf8') // UTF-8 tanpa BOM
-console.log(`\n🛠️ Dirapikan: header ditulis ulang, akhir baris seragam (${eol === '\r\n' ? 'CRLF' : 'LF'}), pemisah kolom tab, duplikat dibuang.`)
-console.log(`   Cadangan file asli: ${backup}`)
-console.log('   Jalankan skrip ini sekali lagi (tanpa --fix) untuk memastikan hasilnya.')
+
+;(async () => {
+  if (live) await checkLive()
+  printSummary()
+  if (!fix) {
+    if (problems.length) console.log('\nUntuk merapikan otomatis (cadangan dibuat dulu):\n   node cek-cookies.js "' + file + '" --fix')
+    process.exitCode = problems.length ? 2 : 0
+    return
+  }
+  runFix()
+  process.exitCode = 0
+})()
