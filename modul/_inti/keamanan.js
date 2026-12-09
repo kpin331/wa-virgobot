@@ -43,8 +43,61 @@ function rememberIncomingSticker(msg) {
 }
 
 // ===== Helper .antilink =====
-const LINK_RE = /(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:(?:com|net|org|xyz|gg|info|biz|online|site|shop|link|co\.id|my\.id)(?![\w-]|\.\w)|(?:id|co|me|ly|be|io|app|cc|to)\/\S*)/i
-const hasLink = (t) => LINK_RE.test(String(t || ''))
+// Deteksi tautan ketat: skema apa pun (http/https/ftp/wa/...), "www.", dan domain polos
+// termasuk TLD pendek seperti j.co, bit.ly, serta subdomain seperti teio.my.id.
+// Nama file yang berdiri sendiri (data.json, sticker.webp) dikecualikan agar tidak salah hapus.
+const SCHEME_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+/i
+const WWW_RE = /\bwww\.[^\s<>"'`]+/i
+const DOMAIN_RE = /(?<![\w@.\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?![a-z0-9_-])(?::\d{1,5})?(?:\/[^\s<>"'`]*)?/gi
+
+// Ekstensi file yang sering muncul di chat; jangan dianggap domain bila berdiri sendiri.
+const FILE_EXT = new Set([
+  'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'json', 'json5', 'txt', 'md', 'markdown',
+  'html', 'htm', 'css', 'scss', 'sass', 'less', 'xml', 'yml', 'yaml', 'toml',
+  'ini', 'cfg', 'conf', 'log', 'csv', 'tsv', 'pdf', 'doc', 'docx', 'xls', 'xlsx',
+  'ppt', 'pptx', 'zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz',
+  'exe', 'msi', 'apk', 'ipa', 'dmg', 'iso', 'bat', 'cmd', 'ps1', 'sh',
+  'py', 'rb', 'php', 'java', 'c', 'cpp', 'h', 'hpp', 'cs', 'rs', 'swift', 'kt', 'sql',
+  'db', 'sqlite', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico',
+  'tif', 'tiff', 'heic', 'avif', 'mp3', 'mp4', 'm4a', 'wav', 'ogg', 'opus',
+  'flac', 'aac', 'webm', 'mkv', 'avi', 'mov', 'wmv', 'flv', '3gp',
+  'ttf', 'otf', 'woff', 'woff2', 'eot', 'wasm', 'map', 'lock', 'env',
+  'gitignore', 'npmrc', 'editorconfig', 'tmp', 'bak', 'old',
+])
+
+// Rapikan teks sebelum dicek: buang karakter tak terlihat dan kenali penyamaran link sederhana.
+const normalizeLinkText = (t) => String(t || '')
+  .replace(/[\u200B-\u200D\uFEFF]/g, '')
+  .replace(/\s*[\[(]\s*(?:dot|titik)\s*[\])]\s*/gi, '.')
+  .replace(/\s*[\[(]\s*\.\s*[\])]\s*/g, '.')
+
+const cleanUrlToken = (s) => String(s).replace(/^[('"`<\[]+/, '').replace(/[.,!?;:'")\]}>]+$/, '')
+
+function hasLink(t) {
+  const text = normalizeLinkText(t)
+  if (SCHEME_RE.test(text) || WWW_RE.test(text)) return true
+  DOMAIN_RE.lastIndex = 0
+  let m
+  while ((m = DOMAIN_RE.exec(text))) {
+    const token = cleanUrlToken(m[0])
+    if (!token) continue
+    // Ada path/query/fragmen = tautan, apa pun TLD-nya.
+    if (/[/?#]/.test(token)) return true
+    const host = token.split(':', 1)[0].toLowerCase()
+    const labels = host.split('.')
+    const tld = labels[labels.length - 1]
+    // Subdomain (teio.my.id, chat.whatsapp.com) dianggap tautan,
+    // kecuali semuanya ekstensi file (file.tar.gz).
+    if (labels.length > 2) {
+      if (!labels.slice(1).every((x) => FILE_EXT.has(x))) return true
+      continue
+    }
+    // Satu label + ekstensi file umum (data.json, sticker.webp) bukan tautan.
+    if (FILE_EXT.has(tld)) continue
+    return true
+  }
+  return false
+}
 
 // .antilink: pesan berisi link dari member biasa dihapus tanpa balasan (owner, admin, dan bot dikecualikan).
 // Mengembalikan true kalau pesan dihapus, supaya handle() berhenti memprosesnya.

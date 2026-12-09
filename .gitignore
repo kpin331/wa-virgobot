@@ -24,6 +24,11 @@ inves.json
 fx.json
 afk.json
 taruhan.json
+fumo.json
+
+# Sisa penulisan data (makeJsonStore) & file data yang rusak/tercadangkan
+*.json.tmp
+*.json.rusak-*
 
 # Hasil download (foto/video pribadi)
 gallery-dl/

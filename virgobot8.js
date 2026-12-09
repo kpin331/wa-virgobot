@@ -346,6 +346,7 @@ const intiCore = {
   get fs() { return fs },
   get gameAsk() { return gameAsk },
   get gameEdit() { return gameEdit },
+  get gachaGo() { return modApi.gacha?.go },
   get gamePending() { return gamePending },
   get getMeta() { return getMeta },
   get isAdminP() { return isAdminP },
@@ -959,7 +960,7 @@ async function handle(sock, msg, isOwner) {
   // Hook modul (XP level, jawaban .tebakkata, dll.). Sampai sini hanya kalau grup aktif atau chat pribadi.
   if (await modHooks({ sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd, send, reply })) return
 
-  // Balasan angka untuk pilihan .daftar (gender), .slot (bansos), .jualorgan (verifikasi). Sebelum penangkap angka .play.
+  // Balasan angka untuk pilihan .daftar (gender), .slot (bansos), .gacha (1x/10x), .jualorgan (verifikasi). Sebelum penangkap angka .play.
   if (!cmd.startsWith('.') && gamePending.size) {
     const gKey = `${jid}|${from}|${m.extendedTextMessage?.contextInfo?.stanzaId || ''}`
     if (gamePending.has(gKey)) return playerReply({ sock, msg, m, jid, isGroup, isOwner, from, text, first, arg, cmd, send, reply }, gKey)

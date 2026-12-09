@@ -41,7 +41,7 @@ async function slotPlay(c, res, finalText) {
       if (api.isShuttingDown()) break
       try { await edit(key, slotFrame(res.reels, locked)) } catch (e) { core.log(`⚠️ .slot gagal edit animasi: ${String(e.message).split('\n')[0]}`); break }
     }
-    if (key) await api.sleep(api.rand(SLOT_FRAME_DELAY_MIN, SLOT_FRAME_DELAY_MAX))
+    if (key && !api.isShuttingDown()) await api.sleep(api.rand(SLOT_FRAME_DELAY_MIN, SLOT_FRAME_DELAY_MAX)) // jangan tunda shutdown demi frame terakhir
     await finish(key)
   } finally { slotAnimating-- }
 }

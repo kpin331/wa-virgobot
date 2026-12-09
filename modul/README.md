@@ -16,6 +16,8 @@ Bot memuat otomatis: `modul/jadul/<nama>.js` (modul satu file) **atau** `modul/<
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
 | `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot8.js) |
+| `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |
+| `gacha/` | .gacha .koleksi .pajang .copot (gacha fumo; data `fumo.json`; animasi kapsul + pilihan 1x/10x) |
 | `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .ragnamok |
 | `_contoh/` | template fitur baru (tidak dimuat) |
 

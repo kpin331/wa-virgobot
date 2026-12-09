@@ -2,10 +2,11 @@
 module.exports = (api) => {
 const core = api.core
 
-const profileText = (rec, dead, isOwnerRole) =>
+const profileText = (rec, dead, isOwnerRole, key) =>
   {
   const { THIN, rp } = core
   return `👤 *PROFIL*\n${THIN}\n📛 Username: ${rec.nama || 'Pengguna'}\n⚧️ Gender: ${rec.gender}\n🎖️ Role: ${isOwnerRole ? 'Owner' : 'Anggota'}\n💰 Wallet: ${rp(rec.wallet)}\n📈 Level: ${rec.level | 0} (${rec.xp | 0} XP)\n` +
+  ((key && api.gacha?.profileLine(key)) ? `${api.gacha.profileLine(key)}\n` : '') + // baris pajangan fumo (modul gacha)
   (dead ? '☠️ Status: *Almarhum*\n' : '') +
   `${THIN}\n📝 Bio:\n${rec.bio || 'Belum ada bio.'}`
 }
@@ -81,7 +82,7 @@ async function cmdProfile(c) {
   jids.push(...(rec.nomor ? [`${rec.nomor}@s.whatsapp.net`] : []), ...rec.ids.filter((id) => id !== rec.nomor).map((id) => `${id}@lid`))
   const own = !!me.key && key === me.key
   const pr = own ? pinjolSettle(key) : null // sebelum profileText supaya saldo yang tampil sudah setelah auto-debet
-  const caption = profileText(rec, !!judolGet(key)?.sudahmati, playerIsOwner(rec) || (!!t.none && isOwner)) + (own ? pinjolTail(pr) : '')
+  const caption = profileText(rec, !!judolGet(key)?.sudahmati, playerIsOwner(rec) || (!!t.none && isOwner), key) + (own ? pinjolTail(pr) : '')
   const pic = await fetchProfilePic(sock, jids)
   log(`👤 .profile ${rec.nama} (${key})${pic ? '' : ' tanpa foto'}`)
   return send(pic ? { image: pic, caption } : { text: caption }, { quoted: msg })

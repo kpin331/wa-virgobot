@@ -2,7 +2,7 @@
 // core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
-// Balasan atas pesan pilihan (gender .daftar, bansos .slot, persetujuan .pinjol, verifikasi .vasektomi dan .jualorgan)
+// Balasan atas pesan pilihan (gender .daftar, bansos .slot, pilihan .gacha, persetujuan .pinjol, verifikasi .vasektomi dan .jualorgan)
 async function playerReply(c, gKey) {
   const { sock, jid, from, text, reply } = c
   const entry = core.gamePending.get(gKey)
@@ -70,6 +70,19 @@ async function playerReply(c, gKey) {
       core.log(`🎰 ${key} menyetujui peringatan bansos (game)`)
       if (onResult) return await onResult(true)
       return await reply('🚨 Kamu *masuk database*. Bansos tidak akan cair untukmu.\nUlangi perintah taruhan tadi kalau tetap mau main.')
+    }
+    if (entry.type === 'gacha') {
+      const fn = core.gachaGo
+      if (!fn) return await reply('❌ Gacha sedang tidak tersedia.')
+      const d = entry.data || {}
+      if (d.count === 1 || d.count === 10) {
+        if (pick === '2') { finish('❎ Dibatalkan'); return await reply('Gacha dibatalkan. Saldo aman. 🙏') }
+        finish(`✅ Dipilih: lanjut ${d.count}x`)
+        return await fn(c, d, d.count)
+      }
+      const count = pick === '1' ? 1 : 10
+      finish(`✅ Dipilih: ${count}x`)
+      return await fn(c, d, count)
     }
     if (entry.type === 'pinjol') {
       if (pick === '2') { finish('❎ Dibatalkan'); return await reply('Kamu menutup aplikasi pinjol. Dompetmu selamat... untuk sekarang.') }
