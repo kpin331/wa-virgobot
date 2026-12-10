@@ -134,6 +134,10 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `tebakkata/` | .tebakkata | game | pakai `api.quiz` & `api.level` |
 | `math/` | .math | game | pakai `api.quiz` & `api.level` |
 | `family100/` | .family100 | game | pakai `api.quiz` & `api.level` |
+| `tebakbendera/` | .tebakbendera | game | pakai `api.quiz` & `api.level` |
+| `tebaktokoh/` | .tebaktokoh | game | pakai `api.quiz` & `api.level` |
+| `tebakunsur/` | .tebakunsur | game | pakai `api.quiz` & `api.level` |
+| `deretangka/` | .deretangka | game | deret angka TIU CPNS; pakai `api.quiz` & `api.level` |
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
 
@@ -151,7 +155,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 ### Catatan modul `balap/` (balap kuda)
 
 - **Alur:** `.balap` membuka balapan + jendela taruhan 60 dtk (hanya grup; di chat pribadi ditolak). `.balap` lagi saat terbuka = status (daftar kuda, pot, sisa waktu). Taruhan: `.balap <nominal> <no kuda 1-6>` (contoh `.balap 10k 3`, min Rp1.000, satu taruhan per pemain; nominal diparse `parseAmount`, jadi `10k`/`10rb`/`1jt` jalan, `all` tidak). Alias perintah: `.balapkuda`, `.balapuma`. State balapan hanya di memori (`races`, per grup).
-- **Kuda (nama parodi Umamusume):** 1 Adus Sego · 2 Haru Meriah · 3 Golsip Ngawur · 4 Tokai Tempe · 5 Oguri Capcay · 6 Mejiro Mekdi. **Peluang menang:** Haru Meriah 1% (`HARU_WIN_PCT`), sisanya rata ±19,8% per kuda (`pickWinner`). Kalau Haru Meriah tidak menang, ia selalu finis terakhir di tampilan (`finishOrder`).
+- **Kuda (`HORSE_POOL`, 33 kuda):** setiap `.balap` dibuka, 6 kuda dipilih secara acak (`pickRaceHorses`) dari 33 kuda (`Hujan Nasi`, `Cahaya Musim Semi`, `Kapal Emas`, `Kaisar Laut Timur`, `Topi Oguri`, `McQueen Mata Putih`, serta 27 variasi kuda lain seperti `Pekan Istimewa`, `Suzuka yang Sunyi`, `Rudolf Simbolis`, dll.). **Peluang menang:** bila `Cahaya Musim Semi` (`haru: true`) ikut balapan, peluangnya 1% (`HARU_WIN_PCT`), sisanya rata ±19,8% per kuda (`pickWinner`), dan kalau tidak menang ia selalu finis terakhir di tampilan (`finishOrder`); bila tidak ikut, keenam kuda berpeluang sama.
 - **Pembayaran (`settleRace`):** pot = jumlah semua taruhan; potongan rumah 5% (`HOUSE_PCT`, dihitung `pot − floor(0,95 × pot)` sehingga dibulatkan ke atas) **hilang dari peredaran (sink saldo)**; sisanya dibagi ke penebak benar sebanding taruhannya (sisa pembulatan ke taruhan terbesar). Kalah = `wager.pay(hold, 0)`.
 - **Refund penuh (tanpa potongan):** kurang dari 2 pemain, atau tidak ada yang menebak kuda pemenang. Catatan: bila *semua* pemain menebak kuda pemenang, tetap kena potongan 5% (sesuai aturan).
 - **Pola suit:** `warnJudi` (peringatan bansos; setelah disetujui taruhan dilanjutkan otomatis), pemain `sudahmati` ditolak (`DEAD_TEXT.taruhan`), `flush()` me-refund semua taruhan yang masih terbuka saat shutdown, crash dipulihkan `wager.recover()` lewat `taruhan.json`. Satu pemain = satu game taruhan (`wager.enter`), jadi tidak bisa ikut balap di dua grup atau bersamaan dengan `.bj`/`.suit`. Auto-debet pinjol dijalankan sebelum saldo dicek (kabar/penagih ikut di balasan pemasang), pemain berutang **tidak** diblokir (beda dengan `.suit`).
@@ -305,7 +309,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ### Pola log
 
-`🧩 Modul dimuat` (harus 30 baris) · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
+`🧩 Modul dimuat` (harus 34 baris) · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
 
 ---
 
@@ -328,4 +332,4 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 - **Perintah baru:** salin `modul/_contoh/index.js` ke `modul/<nama>/index.js`, isi `cmds`, `run`, `menus`. Tidak perlu menyentuh `virgobot.js`.
 - **Mesin yang dipakai dua modul atau lebih:** taruh di `_inti/` (pola §4.2), tambah getter di `intiCore` dan `modApi.core`.
-- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 30 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.
+- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 34 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.
