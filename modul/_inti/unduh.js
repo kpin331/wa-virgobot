@@ -1,5 +1,5 @@
 // modul/_inti/unduh.js — mesin unduhan: yt-dlp/gallery-dl, .play, platform, Niconico, .sauce, Spotify, catatan .del.
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { ALLOWED_HOSTS, DL_TIMEOUT_MS, MAX_AUDIO_MB, MAX_VIDEO_MB, SAUCENAO_API_KEY, execFileP, fs, log, path } = core

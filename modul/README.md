@@ -2,7 +2,7 @@
 
 # Folder `modul/` — satu fitur, satu folder
 
-Bot memuat otomatis: `modul/jadul/<nama>.js` (modul satu file) **atau** `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` diabaikan.
+Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` diabaikan.
 
 | Folder | Perintah |
 |---|---|
@@ -15,13 +15,23 @@ Bot memuat otomatis: `modul/jadul/<nama>.js` (modul satu file) **atau** `modul/<
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist |
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
-| `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot8.js) |
+| `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot.js) |
 | `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |
 | `gacha/` | .gacha .koleksi .pajang .copot (gacha fumo; data `fumo.json`; animasi kapsul + pilihan 1x/10x) |
 | `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .ragnamok |
+| `level/` | .level .toplevel |
+| `inves/` | .inves .cekinves .cekkoin .tarikinves |
+| `fx/` | .fx .forex .cekfx .cekforex .tarikfx .tarikforex |
+| `blackjack/` | .bj .blackjack |
+| `suit/` | .suit |
+| `tictactoe/` | .ttt .tictactoe |
+| `tebakangka/` | .tebakangka |
+| `tebakkata/` | .tebakkata |
+| `math/` | .math |
+| `family100/` | .family100 |
+| `doa/` | .doa |
+| `announcement/` | .announcement |
 | `_contoh/` | template fitur baru (tidak dimuat) |
-
-`jadul/` berisi modul satu file (level, inves, fx, game, dll.).
 
 ## Menu
 Tiap modul membawa teks menunya sendiri:
@@ -29,10 +39,10 @@ Tiap modul membawa teks menunya sendiri:
 Bagian: stiker efek audio unduh alatgambar carigambar akun ekonomi game hiburan grup pengaturan lainnya rahasia.
 
 ## Modul pemain
-`akun/ wallet/ judi/ pinjol/ takdir/` berisi perintahnya. Data pemain, mesin slot/pinjol/takdir, taruhan, dan balasan angka ada di `_inti/` (di-require langsung oleh virgobot8.js; jangan dihapus walau berawalan "_").
+`akun/ wallet/ judi/ pinjol/ takdir/` berisi perintahnya. Data pemain, mesin slot/pinjol/takdir, taruhan, dan balasan angka ada di `_inti/` (di-require langsung oleh virgobot.js; jangan dihapus walau berawalan "_").
 
 ## Mesin inti `_inti/` (bukan modul perintah)
-Folder berawalan `_` tidak dimuat loader perintah. `virgobot8.js` me-require-nya langsung, berurutan, dengan objek bersama `intiCore` (getter `core.X`, dibaca saat dipakai). **Jangan hapus, jangan tukar urutan require.**
+Folder berawalan `_` tidak dimuat loader perintah. `virgobot.js` me-require-nya langsung, berurutan, dengan objek bersama `intiCore` (getter `core.X`, dibaca saat dipakai). **Jangan hapus, jangan tukar urutan require.**
 
 | File | Isi |
 |---|---|

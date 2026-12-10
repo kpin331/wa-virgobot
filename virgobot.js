@@ -24,7 +24,7 @@ const { monitorEventLoopDelay } = require('perf_hooks')
 let qrTerminal = null
 try { qrTerminal = require('qrcode-terminal') } catch {}
 
-// Folder kerja selalu folder tempat virgobot8.js berada (config.json, menu.jpg, meme.ttf, auth/, auth_backup/, tmp/)
+// Folder kerja selalu folder tempat virgobot.js berada (config.json, menu.jpg, meme.ttf, auth/, auth_backup/, tmp/)
 process.chdir(__dirname)
 
 const execFileRaw = promisify(execFile)

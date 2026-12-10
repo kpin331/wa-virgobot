@@ -12,4 +12,4 @@ export PIXIV_COOKIE=''              # boleh dikosongkan
 export GDL_COOKIES="$HOME/stickerbot/cookies.txt"
 export SAUCENAO_API_KEY=''          # boleh dikosongkan
 
-exec node virgobot8.js
+exec node virgobot.js

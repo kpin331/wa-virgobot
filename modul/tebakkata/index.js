@@ -1,4 +1,4 @@
-// modul/jadul/tebakkata.js — tebak kata dari petunjuk, hanya di grup aktif (state di memori saja)
+// modul/tebakkata/index.js — tebak kata dari petunjuk, hanya di grup aktif (state di memori saja)
 const TIME_MS = 60 * 1000
 const HINT_AT_MS = 30 * 1000
 const NEXT_DELAY_MS = 6 * 1000

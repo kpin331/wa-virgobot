@@ -1,5 +1,5 @@
 // modul/_inti/infra.js — infrastruktur: cache & retry, file sementara, antrean, cache hasil unduhan/stiker.
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { BOT_DISK_LIMIT_BYTES, CACHE_DIR, CACHE_DIR_NAME, CACHE_EVICT_MARGIN, CACHE_MAX_BYTES, CACHE_MAX_ITEM_BYTES, CACHE_TTL_MS, JOB_GAP_MS, MAX_PARALLEL, OWNER_IDS, PHONE, SIGNAL_REFRESH, SIGNAL_REFRESH_TTL_MS, TASK_TIMEOUT_MS, TEST_OWNER_DIR_NAME, TMP_MAX_AGE_MS, crypto, fs, jobDeadline, log, num, secs } = core

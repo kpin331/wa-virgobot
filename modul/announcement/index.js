@@ -1,4 +1,4 @@
-// modul/jadul/announcement.js — broadcast pengumuman ke semua grup di conf.groups (khusus owner asli)
+// modul/announcement/index.js — broadcast pengumuman ke semua grup di conf.groups (khusus owner asli)
 const DELAY_MIN = 4000
 const DELAY_MAX = 8000
 const TEXT_MAX = 4000

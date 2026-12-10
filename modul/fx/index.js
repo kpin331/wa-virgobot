@@ -1,4 +1,4 @@
-// modul/jadul/fx.js — forex fiktif berleverage: BELI (long) atau JUAL (short), leverage x1-x20, stop loss (SL), take profit (TP).
+// modul/fx/index.js — forex fiktif berleverage: BELI (long) atau JUAL (short), leverage x1-x20, stop loss (SL), take profit (TP).
 // PASAR GLOBAL berkelanjutan: tiap pair punya satu jalur harga deterministik (seed + waktu perdagangan), jadi semua pair selalu punya
 // harga, semua pemain melihat harga yang sama, dan tanpa timer harga tetap bisa dihitung ulang kapan pun. Pasar TUTUP Sabtu-Minggu (WIB):
 // harga tidak bergerak, tidak bisa buka/tutup posisi (cek tetap bisa). Simulasi murni, bukan harga pasar sungguhan.

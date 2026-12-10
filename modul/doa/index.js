@@ -1,4 +1,4 @@
-// modul/jadul/doa.js — murni efek placebo. TIDAK mengubah slot, wallet, XP, data, maupun RNG apa pun.
+// modul/doa/index.js — murni efek placebo. TIDAK mengubah slot, wallet, XP, data, maupun RNG apa pun.
 // Pemilihan teks sengaja memakai jam (bukan Math.random) supaya tidak menyentuh RNG sama sekali.
 const COOLDOWN_MS = 30 * 1000
 

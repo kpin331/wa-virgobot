@@ -1,4 +1,4 @@
-// modul/_inti/balasan.js — mesin inti, di-require langsung oleh virgobot8.js (bukan modul perintah).
+// modul/_inti/balasan.js — mesin inti, di-require langsung oleh virgobot.js (bukan modul perintah).
 // core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {

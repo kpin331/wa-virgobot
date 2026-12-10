@@ -1,5 +1,5 @@
-// modul/afk/index.js — Status AFK (.afk). Pengecekan AFK saat ada pesan masuk tetap di virgobot8.js (afkOnMessage).
-// Dipindahkan dari virgobot8.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
+// modul/afk/index.js — Status AFK (.afk). Pengecekan AFK saat ada pesan masuk tetap di virgobot.js (afkOnMessage).
+// Dipindahkan dari virgobot.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
 

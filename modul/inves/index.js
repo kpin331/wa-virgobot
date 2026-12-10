@@ -1,4 +1,4 @@
-// modul/jadul/inves.js — investasi koin, harga deterministik per KOIN (seed + waktu), tanpa timer. v2: bergerak terus, tanpa batas 24 jam.
+// modul/inves/index.js — investasi koin, harga deterministik per KOIN (seed + waktu), tanpa timer. v2: bergerak terus, tanpa batas 24 jam.
 // Data di inves.json: { coins: { "<koin>": { seed, start, v: 2 } }, pos: { "<pemain>": { "<koin>": { shares, modal } } } }.
 // Koin yang sama dipakai bersama: semua pemain mengikuti satu jalur harga. "umum" hanyalah nama koin biasa, sama seperti "jocoin".
 // Ditulis HANYA saat invest/tarik (dan sekali saat migrasi dari model lama).

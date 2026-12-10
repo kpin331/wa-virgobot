@@ -1,4 +1,4 @@
-// modul/jadul/suit.js — suit PvP batu/gunting/kertas.
+// modul/suit/index.js — suit PvP batu/gunting/kertas.
 // Gratis: semua orang bisa main, termasuk yang belum .daftar. Tidak ada taruhan dan tidak ada hadiah.
 // Taruhan: kedua pemain wajib terdaftar dan memakai api.wager (min Rp1.000).
 // Pilihan batu/gunting/kertas dikirim lewat chat pribadi agar tidak terlihat lawan di grup.

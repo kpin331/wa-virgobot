@@ -1,4 +1,4 @@
-// modul/jadul/tebakangka.js — tebak angka 1-100, petunjuk JARAK (sangat dekat ... sangat jauh), tanpa arah. Hanya grup. State di memori.
+// modul/tebakangka/index.js — tebak angka 1-100, petunjuk JARAK (sangat dekat ... sangat jauh), tanpa arah. Hanya grup. State di memori.
 // Batas 12 tebakan per game. Lima tebakan salah pertama bebas; mulai salah ke-6 hadiah menyusut dan pemain yang salah kena jeda.
 const TIME_MS = 90 * 1000
 const LO = 1

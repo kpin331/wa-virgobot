@@ -1,5 +1,5 @@
 // modul/unduh/kit.js — alat bersama fitur unduhan/musik (dipakai modul/unduh/index.js).
-// Berisi penutup (closure) per-pesan yang dulu ada di dalam handle() virgobot8.js: unduh platform, pilihan 1 video / 2 audio,
+// Berisi penutup (closure) per-pesan yang dulu ada di dalam handle() virgobot.js: unduh platform, pilihan 1 video / 2 audio,
 // pencarian .sauce, pemutar .play, dan .spotify, ditambah penangkap balasan angka/pilihan (fungsi pending).
 // Nama berawalan "_" atau berkas selain index.js tidak dimuat sebagai modul, jadi berkas ini hanya dipakai lewat require.
 const { downloadMediaMessage } = require('@whiskeysockets/baileys')

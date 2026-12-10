@@ -1,5 +1,5 @@
 // modul/_inti/stiker.js — mesin stiker: EXIF, konversi, encoder WebP, stiker suara, meme.
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { FFMPEG_TIMEOUT_MS, FINAL_MAX_BYTES, Reader, SA_USE_SIDECAR, Writer, cmdTimeout, crypto, downloadMediaMessage, execFileP, fs, loadConf, log, pino, prepareWAMessageMedia, proto, secs, spawn, webpmux } = core

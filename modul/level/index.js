@@ -1,4 +1,4 @@
-// modul/jadul/level.js — sistem XP & level
+// modul/level/index.js — sistem XP & level
 // XP/level disimpan di user.json (userData[key].xp / .level). Tidak menyimpan tiap pesan: ditandai dirty,
 // disimpan tiap 60 detik kalau ada perubahan, saat shutdown (flush), dan ikut tersimpan saat userSave() lain terpanggil.
 const XP_MIN = 5

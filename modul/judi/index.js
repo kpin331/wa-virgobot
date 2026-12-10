@@ -1,4 +1,4 @@
-// modul/judi/index.js — dipindahkan dari virgobot8.js. Data & mesin permainan tetap di file utama (api.core).
+// modul/judi/index.js — dipindahkan dari virgobot.js. Data & mesin permainan tetap di file utama (api.core).
 module.exports = (api) => {
 const core = api.core
 

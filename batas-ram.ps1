@@ -79,7 +79,7 @@ $env:BOT_LAUNCHER_PID = "$PID"
 Write-Host "Batas penyimpanan bot (tmp): $DiskGB GB"
 Set-Location -LiteralPath $PSScriptRoot
 try {
-  node virgobot8.js
+  node virgobot.js
 } finally {
   # Saat Ctrl+C, PowerShell bisa berhenti lebih dulu. Tunggu node selesai menyimpan auth
   # (maksimal 20 detik) supaya jendela tidak tertutup sebelum penyimpanan tuntas.

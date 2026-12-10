@@ -3,7 +3,7 @@
 Bot WhatsApp Node.js (Baileys), jalan di Windows `C:\stickerbot` lewat `start.bat`.
 Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris sengaja tidak dicatat (cepat basi); cari lewat nama fungsi.
 
-**Satu kalimat:** `virgobot8.js` mengurus koneksi + routing pesan + loader; semua fitur ada di `modul/<fitur>/`; mesin bersama yang dipakai banyak fitur ada di `modul/_inti/`.
+**Satu kalimat:** `virgobot.js` mengurus koneksi + routing pesan + loader; semua fitur ada di `modul/<fitur>/`; mesin bersama yang dipakai banyak fitur ada di `modul/_inti/`.
 
 ---
 
@@ -41,17 +41,16 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 
 ```
 C:\stickerbot\
-├─ virgobot8.js        INTI: pengaturan, menu, .menu, .aktif/.nonaktif, loader modul,
+├─ virgobot.js         INTI: pengaturan, menu, .menu, .aktif/.nonaktif, loader modul,
 │                      handle() (routing pesan), auth/backup, koneksi, shutdown. (~1.250 baris)
-├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu menjalankan virgobot8.js
+├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu menjalankan virgobot.js
 ├─ start.example.bat   contoh start.bat tanpa data pribadi (yang ini yang ada di repo)
 ├─ start.example.sh    contoh versi Linux/Mac (opsional; tidak dipakai di Windows)
 ├─ restore-auth.js     pulihkan auth/ dari auth_backup/ (bot harus mati): `node restore-auth.js [list|2]`
 ├─ cek-cookies.js      diagnosa cookies.txt + env/API: `node cek-cookies.js [file] [--fix] [--live]`
 ├─ modul\
-│  ├─ _inti\           MESIN BERSAMA (bukan perintah). Di-require langsung oleh virgobot8.js. Lihat §4.
-│  ├─ <fitur>\index.js MODUL FITUR gaya baru (satu fitur satu folder). Dimuat otomatis.
-│  ├─ jadul\<nama>.js  MODUL SATU FILE gaya lama (game, level, inves, fx, dll.). Dimuat otomatis.
+│  ├─ _inti\           MESIN BERSAMA (bukan perintah). Di-require langsung oleh virgobot.js. Lihat §4.
+│  ├─ <fitur>\index.js MODUL FITUR (satu fitur satu folder). Dimuat otomatis.
 │  ├─ _contoh\         template fitur baru (tidak dimuat)
 │  └─ README.md        ringkasan singkat folder modul
 ├─ config.json         pengaturan runtime: grup aktif, blacklist, antiLink, antiTelepon, privateBot, pack/author stiker, mode slot
@@ -85,22 +84,22 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
    6. **Balasan angka `gamePending`** (gender `.daftar`, bansos `.slot`, verifikasi `.jualorgan`) → `playerReply`.
    7. **`modApi.unduh.pending(ctx)`**: balasan angka untuk `.dl`, `.sauce`, `.nndsearch`, `.play`.
    8. **`DIRECT_CMDS`** → modul "direct" dijalankan dengan konteks lengkap (cek `GROUP_CMDS` bila hanya grup).
-   9. **`.menu` / `.help`** (ada di `virgobot8.js`).
+   9. **`.menu` / `.help`** (ada di `virgobot.js`).
    10. **`PLAYER_CMDS`** → `playerCommand` → `MOD_CMDS` (modul non-direct; galat ditangkap dan dibalas "❌ Terjadi kesalahan").
 3. Event lain di `start()`: `call` → `antiTeleponOnCall`; `group-participants.update` → `welcomeMembers`; `sock.sendMessage` dibungkus untuk `refreshSessions` + `cacheSent`.
 
 ---
 
-## 3. Sistem modul (loader di `virgobot8.js`)
+## 3. Sistem modul (loader di `virgobot.js`)
 
-- **Lokasi dimuat:** `modul/<nama>/index.js` atau `modul/jadul/<nama>.js`. Berawalan `_` diabaikan. Urutan muat = urutan nama. Modul rusak hanya dilewati (log `❌ Modul X gagal dimuat`), bot tidak crash.
+- **Lokasi dimuat:** `modul/<nama>/index.js` (berkas `.js` langsung di `modul/` juga diterima). Berawalan `_` diabaikan. Urutan muat = urutan nama. Modul rusak hanya dilewati (log `❌ Modul X gagal dimuat`), bot tidak crash.
 - **Bentuk modul:** `module.exports = (api) => ({ name, cmds:[...], run(c), menus:{kategori: string|(cf)=>string}, menuOrder, onAny?, onText?, flush?, expose?, direct? })`.
-- **`direct: true`** (modul folder fitur: stiker, unduh, grup, dst.): dilayani langsung oleh `handle()` dengan konteks lengkap, galat naik ke pemanggil. **Non-direct** (jadul, judi, wallet, dst.): lewat `playerCommand`.
+- **`direct: true`** (modul fitur: stiker, unduh, grup, dst.): dilayani langsung oleh `handle()` dengan konteks lengkap, galat naik ke pemanggil. **Non-direct** (judi, wallet, game, ekonomi, dst.): lewat `playerCommand`.
 - **Dua pintu ke inti:**
-  - `api.*` (`modApi`): daftar kecil untuk modul jadul/ekonomi: `userData/userLoad/userSave/userFind`, `playerSelf`, `judolGet/Ensure`, `rp`, `THIN`, `log/sleep/rand/num`, `wager`, `quiz`, `warnJudi`, `findPlayerTarget`, `parseAmount`, `pinjolSettle/Tail/Aktif`, `makeJsonStore`, `onUserSave/onUserDelete`, `getSock()`, `isShuttingDown()`, `DEAD_TEXT`, `NEED_DAFTAR`, `WALLET_MAX`, `OWNER_IDS`.
+  - `api.*` (`modApi`): daftar kecil untuk modul ekonomi/game (`level`, `inves`, `fx`, `balap`, `gacha`, dll.): `userData/userLoad/userSave/userFind`, `playerSelf`, `judolGet/Ensure`, `rp`, `THIN`, `log/sleep/rand/num`, `wager`, `quiz`, `warnJudi`, `findPlayerTarget`, `parseAmount`, `pinjolSettle/Tail/Aktif`, `makeJsonStore`, `onUserSave/onUserDelete`, `getSock()`, `isShuttingDown()`, `DEAD_TEXT`, `NEED_DAFTAR`, `WALLET_MAX`, `OWNER_IDS`.
   - `api.core.*` (`modApi.core`): ratusan getter ke mesin inti, dipakai modul folder (stiker, unduh, dst.). Nilainya dibaca saat dipakai, jadi selalu terbaru.
 - **`expose`:** `level` → `api.level.levelUpText` (dipakai tebakangka/math/family100/tebakkata); `unduh` → `modApi.unduh.pending` (dipakai `handle()`).
-- **Menu:** tiap modul membawa teks menunya; bagian: `stiker efek audio unduh alat gambar carigambar akun ekonomi game hiburan grup pengaturan lainnya rahasia`. Kategori kosong disembunyikan; `menuOrder` kecil = lebih atas. Builder (`buildMenu*`, `MENU_ALIASES`) ada di `virgobot8.js`.
+- **Menu:** tiap modul membawa teks menunya; bagian: `stiker efek audio unduh alat gambar carigambar akun ekonomi game hiburan grup pengaturan lainnya rahasia`. Kategori kosong disembunyikan; `menuOrder` kecil = lebih atas. Builder (`buildMenu*`, `MENU_ALIASES`) ada di `virgobot.js`.
 - **Shutdown:** `shutdown()` memanggil `flush()` tiap modul (game menyimpan/refund state).
 
 ### Modul yang ada
@@ -123,11 +122,20 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `judi/` | .slot .tobat **.settingslot** .kirimbansos | ekonomi, rahasia | mesin: `_inti/slot.js`, `taruhan.js`; lihat catatan judi di bawah tabel |
 | `pinjol/` | .pinjol .bayarpinjol | ekonomi | mesin: `_inti/pinjol.js` |
 | `takdir/` | .vasektomi .jualorgan/.jualginjal .revive | rahasia | mesin: `_inti/takdir.js` |
-| `jadul/` level, inves, fx | .level .toplevel · .inves .cekinves **.cekkoin** .tarikinves · .fx .forex .cekfx .cekforex .tarikfx .tarikforex (+ `.fx ubah` untuk SL/TP) | akun / ekonomi | level meng-`expose` `levelUpText`; detail inves/fx di bawah tabel |
+| `level/` | .level .toplevel | akun | meng-`expose` `levelUpText` dan `addXp` |
+| `inves/` | .inves .cekinves **.cekkoin** .tarikinves | ekonomi | detail inves di bawah tabel |
+| `fx/` | .fx .forex .cekfx .cekforex .tarikfx .tarikforex (+ `.fx ubah` untuk SL/TP) | ekonomi | detail fx di bawah tabel |
 | `balap/` | .balap .balapkuda .balapuma | game | hanya grup; taruhan lewat `api.wager`; lihat catatan balap di bawah tabel |
 | `gacha/` | .gacha .koleksi .pajang .copot | game | data `fumo.json`; animasi kapsul + pilihan 1x/10x; `expose.profileLine` dipakai `akun/` untuk baris profil; lihat catatan gacha di bawah tabel |
-| `jadul/` game | .bj .blackjack · .suit · .ttt .tictactoe · .tebakangka · .tebakkata · .math · .family100 | game | pakai `wager`/`quiz` dari `_inti/taruhan.js` |
-| `jadul/` lain | .doa · .announcement | hiburan / pengaturan | |
+| `blackjack/` | .bj .blackjack | game | pakai `api.wager` dari `_inti/taruhan.js` |
+| `suit/` | .suit | game | pakai `api.wager` dari `_inti/taruhan.js` |
+| `tictactoe/` | .ttt .tictactoe | game | pakai `api.wager` dari `_inti/taruhan.js` |
+| `tebakangka/` | .tebakangka | game | pakai `api.quiz` & `api.level` |
+| `tebakkata/` | .tebakkata | game | pakai `api.quiz` & `api.level` |
+| `math/` | .math | game | pakai `api.quiz` & `api.level` |
+| `family100/` | .family100 | game | pakai `api.quiz` & `api.level` |
+| `doa/` | .doa | hiburan | placebo, tanpa RNG |
+| `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
 
 ### Catatan modul `judi/` (slot)
 
@@ -159,7 +167,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 - **Perintah:** `.koleksi [@tag/nomor]` (koleksi per tingkat + pity + pajangan; milik orang lain tidak menampilkan pity) · `.pajang <slot 1-3> <nama fumo>` (nama tak peka huruf besar/kecil, awalan unik diterima; harus dimiliki; fumo yang sama tidak boleh di dua slot) · `.copot <slot>`.
 - **Profil:** `akun/index.js` (`profileText`) menambah satu baris `🧸 Plushie: Reimu | Marisa | Cirno` lewat `api.gacha.profileLine(key)` (slot kosong dilewati; tanpa pajangan baris tidak muncul). Kalau modul gacha gagal dimuat, baris itu hilang tanpa merusak `.profile`.
 
-### Catatan modul ekonomi/game satu-file (`jadul/`)
+### Catatan modul ekonomi/game (`inves/`, `fx/`, `tebakangka/`)
 
 - **`inves.js` (model harga v2)**: harga koin deterministik dari `seed + waktu` (tanpa timer), 1 langkah per menit, **tanpa batas 24 jam** (versi lama membeku setelah 24 jam). Harga = `0,1 + 0,9×S` dengan S martingale (adil, tanpa bias, tidak pernah di bawah 0,1x). Tiap koin punya karakter sendiri; koin baru lebih liar lalu makin tenang. Cache harga hanya di memori (dibangun ulang dari seed), jadi tidak ada data baru di disk.
   - Format `inves.json`: `{ coins: { "<koin>": { seed, start, v: 2 } }, pos: { "<pemain>": { "<koin>": { shares, modal } } } }`. Koin tanpa `v` = format lama; **saat dimuat otomatis dimigrasi** (pengali lama dilipat ke `shares`, nilai posisi tetap sama, koin tanpa pemegang dibuang). Tidak perlu tindakan manual.
@@ -172,7 +180,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 
 ## 4. Mesin inti `modul/_inti/`
 
-Dimuat oleh `virgobot8.js` lewat `require('./modul/_inti/<x>')(intiCore)`. Setiap file berbentuk `module.exports = (core) => { ...; return { ... } }`. **`intiCore`** adalah objek getter (`get X() { return X }`) di `virgobot8.js`; file `_inti` memakai `core.X` untuk apa pun milik file lain.
+Dimuat oleh `virgobot.js` lewat `require('./modul/_inti/<x>')(intiCore)`. Setiap file berbentuk `module.exports = (core) => { ...; return { ... } }`. **`intiCore`** adalah objek getter (`get X() { return X }`) di `virgobot.js`; file `_inti` memakai `core.X` untuk apa pun milik file lain.
 
 ### 4.1 Urutan `require` (WAJIB dijaga)
 
@@ -189,9 +197,9 @@ Kenapa penting:
 ### 4.2 Aturan menulis di `_inti`
 
 1. Nama dari file lain → `core.nama` (lazy). Menambah nama baru yang dipakai lintas file = tambah getter di `intiCore` (dan di `modApi.core` bila modul folder memakainya).
-2. Boleh `const { log, num, loadConf, fs, ... } = core` di baris atas **hanya** untuk const/fungsi milik `virgobot8.js` yang sudah ada sebelum blok require (pengaturan, `log`, `loadConf`, modul Node, Baileys).
+2. Boleh `const { log, num, loadConf, fs, ... } = core` di baris atas **hanya** untuk const/fungsi milik `virgobot.js` yang sudah ada sebelum blok require (pengaturan, `log`, `loadConf`, modul Node, Baileys).
 3. Variabel `let` yang dibaca lintas file (`running` di infra, `qrLib`/`jsQrLib` di qr, `afkData` di afk) **tidak boleh** di-destructure; diakses lewat getter: `infraInti.running`, `qrInti.qrLib`, `afkInti.afkData`.
-4. Jangan `require('../../virgobot8')` dari mana pun (modul tidak boleh require file utama).
+4. Jangan `require('../../virgobot')` dari mana pun (modul tidak boleh require file utama).
 
 ### 4.3 Isi tiap file `_inti` dan fungsi penting
 
@@ -216,15 +224,15 @@ Kenapa penting:
 
 \* = `let` yang diakses lewat getter (lihat §4.2 butir 3).
 
-Yang **tetap** di `virgobot8.js` (juga bisa dibaca lewat `core`): `OWNER_IDS`, `PHONE`, konstanta pengaturan, `CONF/loadConf/saveConf`, `SLOT_MODES/SLOT_MODE_LABEL/slotModeOf` (mode slot: `off`=adaptif, `on`=normal, `gacor`, `rtp`), `log/num/sleep/rand/uid/secs/tsOf`, `execFileP/cmdTimeout`, builder menu, `PLAYER_CMDS`, `currentSock`, `seen`.
+Yang **tetap** di `virgobot.js` (juga bisa dibaca lewat `core`): `OWNER_IDS`, `PHONE`, konstanta pengaturan, `CONF/loadConf/saveConf`, `SLOT_MODES/SLOT_MODE_LABEL/slotModeOf` (mode slot: `off`=adaptif, `on`=normal, `gacor`, `rtp`), `log/num/sleep/rand/uid/secs/tsOf`, `execFileP/cmdTimeout`, builder menu, `PLAYER_CMDS`, `currentSock`, `seen`.
 
 ### 4.4 Siapa bergantung pada siapa
 
 ```
-virgobot8.js ──intiCore (getter)──► _inti/*  (satu sama lain lewat core.X, lazy)
+virgobot.js ──intiCore (getter)──► _inti/*  (satu sama lain lewat core.X, lazy)
      │                                  ▲
-     ├─ modApi (kecil) ─────────────────┼──► modul/jadul/*   (game, level, inves, fx, doa, announcement)
-     └─ modApi.core (besar) ────────────┴──► modul/<fitur>/index.js
+     ├─ modApi (kecil) ─────────────────┼──► modul/<fitur>/index.js  (game, level, inves, fx, doa, announcement, balap, gacha)
+     └─ modApi.core (besar) ────────────┴──► modul/<fitur>/index.js  (stiker, unduh, grup, akun, wallet, judi, pinjol, takdir, dll.)
 
 pemain.js ◄─ dasar, takdir, slot, pinjol, taruhan, balasan   (data pemain = pusat ekonomi/game)
 taruhan.js ◄─ blackjack, suit, tictactoe, judi (wager)   ·   quiz ◄─ tebakkata, math, family100, tebakangka
@@ -245,7 +253,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | Gejala / fitur | Cek di |
 |---|---|
 | `.s`, `.sa`, `.sbs`, `.smeme`, `.swm` | perintah: `stiker/index.js` · mesin: `_inti/stiker.js` (EXIF, encoder WebP, stiker suara, meme) |
-| Stiker animasi gagal/ukuran | `makeAnimatedWebp`, `webpMaxBytes`, `FINAL_MAX_BYTES` (stiker.js; konstanta di pengaturan `virgobot8.js`) |
+| Stiker animasi gagal/ukuran | `makeAnimatedWebp`, `webpMaxBytes`, `FINAL_MAX_BYTES` (stiker.js; konstanta di pengaturan `virgobot.js`) |
 | `.toimg/.togif/.tovid/.tomp3/.pudin/.burikin` | `konversi/index.js` + `_inti/stiker.js` (`webpToPng`, `animatedWebpToGif`, `makeOgg`, `pudinFilter`) |
 | Unduhan `.dl .ig .yt .tt .fb .x .nnd` | `unduh/index.js` + `_inti/unduh.js` (`downloadVideo`, `tryGalleryFallback`, `ytdlpWhy`); yt-dlp/gallery-dl harus ada di PATH |
 | Balasan angka unduhan/.play/.sauce tidak jalan | `unduh/kit.js` (`pending`), `dlPending/playPending/saucePending` di `_inti/unduh.js`; dipanggil dari `handle()` langkah 7 |
@@ -272,16 +280,16 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | Hasil `.balap` langsung muncul tanpa animasi / taruhan balap tidak cair | `playAnimation` (cek log `⚠️ balap gagal edit …`); pembayaran terjadi di `closeRace` sebelum animasi, log `🏇 balap … menang …` |
 | `.gacha` tidak mengurangi saldo / koleksi hilang | `gacha/index.js` (`cmdGacha`) + `fumo.json` (rusak = dibuat ulang, file lama jadi `fumo.json.rusak-…`) |
 | Baris `🧸 Plushie` tidak muncul di `.profile` | belum ada yang dipajang (`.pajang`), atau modul `gacha` gagal dimuat; sambungannya `api.gacha.profileLine` di `akun/index.js` |
-| `.suit`, `.ttt`, `.bj`, `.tebak*`, `.math`, `.family100` | `jadul/<nama>.js`; taruhan lewat `api.wager`; hadiah kuis lewat `api.quiz` |
-| `.level`, XP | `jadul/level.js` (`onAny`) + `user.json` |
-| `.inves`, `.cekkoin`, `.fx` | `jadul/inves.js`, `jadul/fx.js` + `inves.json`, `fx.json` |
-| Harga inves aneh / koin hilang / nilai posisi berubah mendadak | `jadul/inves.js`: `stepFactor`, `migrate` (jalan sekali saat dimuat, log `koin dimigrasi ke model v2`), `inves.json` (field `v: 2`) |
-| Notifikasi SL/TP/likuidasi fx tidak terkirim | `jadul/fx.js` `tick()` (butuh `api.getSock()`, `NOTIFY=true`); posisi sudah `notified` tidak dikirim ulang |
-| `.fx`/`.forex` bilang pasar tutup | normal: Sabtu–Minggu WIB (`isWeekend` di `jadul/fx.js`) |
-| `.tebakangka` tidak merespons angka | `jadul/tebakangka.js` `onText` (hanya grup, jeda per pemain mengabaikan tebakan, game hilang saat bot restart) |
-| Menu salah/kosong/urutan | `menus`/`menuOrder` di modul terkait; builder `buildMenu*` + `MENU_ALIASES` di `virgobot8.js` |
+| `.suit`, `.ttt`, `.bj`, `.tebak*`, `.math`, `.family100` | `<nama>/index.js` (`suit/`, `tictactoe/`, `blackjack/`, `tebakangka/`, `tebakkata/`, `math/`, `family100/`); taruhan lewat `api.wager`; hadiah kuis lewat `api.quiz` |
+| `.level`, XP | `level/index.js` (`onAny`) + `user.json` |
+| `.inves`, `.cekkoin`, `.fx` | `inves/index.js`, `fx/index.js` + `inves.json`, `fx.json` |
+| Harga inves aneh / koin hilang / nilai posisi berubah mendadak | `inves/index.js`: `stepFactor`, `migrate` (jalan sekali saat dimuat, log `koin dimigrasi ke model v2`), `inves.json` (field `v: 2`) |
+| Notifikasi SL/TP/likuidasi fx tidak terkirim | `fx/index.js` `tick()` (butuh `api.getSock()`, `NOTIFY=true`); posisi sudah `notified` tidak dikirim ulang |
+| `.fx`/`.forex` bilang pasar tutup | normal: Sabtu–Minggu WIB (`isWeekend` di `fx/index.js`) |
+| `.tebakangka` tidak merespons angka | `tebakangka/index.js` `onText` (hanya grup, jeda per pemain mengabaikan tebakan, game hilang saat bot restart) |
+| Menu salah/kosong/urutan | `menus`/`menuOrder` di modul terkait; builder `buildMenu*` + `MENU_ALIASES` di `virgobot.js` |
 | `.ping`, `.info` | `sistem/index.js` + `_inti/sistem.js` |
-| Login/koneksi/QR/pairing/backup auth | `virgobot8.js` bagian "Auth" dan "Koneksi" (`start`, `reconnectLoop`, `backupAuth`, `restoreAuthFromBackup`) |
+| Login/koneksi/QR/pairing/backup auth | `virgobot.js` bagian "Auth" dan "Koneksi" (`start`, `reconnectLoop`, `backupAuth`, `restoreAuthFromBackup`) |
 
 ### Galat umum → artinya
 
@@ -311,13 +319,13 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ## 7. Aturan yang tidak boleh diubah
 
-- `.menu`, `.aktif`/`.nonaktif` (dieksekusi **sebelum** cek grup aktif), dan manajemen koneksi tetap di `virgobot8.js`.
+- `.menu`, `.aktif`/`.nonaktif` (dieksekusi **sebelum** cek grup aktif), dan manajemen koneksi tetap di `virgobot.js`.
 - `.ragnamok` (balasan troll, bukan spam) dan menunya dibiarkan.
 - Folder `_inti/`: jaga urutan `require` dan pola `core.*`; folder ini sengaja berawalan `_` supaya tidak dimuat sebagai modul perintah, tapi **tidak boleh dihapus**.
-- Setiap perubahan harus lolos `node --check` (semua file di `virgobot8.js` dan `modul/**`).
+- Setiap perubahan harus lolos `node --check` (semua file di `virgobot.js` dan `modul/**`).
 
 ## 8. Menambah / memindah fitur
 
-- **Perintah baru:** salin `modul/_contoh/index.js` ke `modul/<nama>/index.js`, isi `cmds`, `run`, `menus`. Tidak perlu menyentuh `virgobot8.js`.
+- **Perintah baru:** salin `modul/_contoh/index.js` ke `modul/<nama>/index.js`, isi `cmds`, `run`, `menus`. Tidak perlu menyentuh `virgobot.js`.
 - **Mesin yang dipakai dua modul atau lebih:** taruh di `_inti/` (pola §4.2), tambah getter di `intiCore` dan `modApi.core`.
 - **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 30 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.

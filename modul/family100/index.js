@@ -1,4 +1,4 @@
-// modul/jadul/family100.js — survey jawaban banyak, hanya grup. State di memori.
+// modul/family100/index.js — survey jawaban banyak, hanya grup. State di memori.
 const TIME_MS = 90 * 1000
 const REWARD_EACH = 1000
 const REWARD_XP = 8

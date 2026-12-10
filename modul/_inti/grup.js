@@ -1,5 +1,5 @@
 // modul/_inti/grup.js — helper admin grup dan sambutan member baru.
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { REPLY_DELAY_MAX, REPLY_DELAY_MIN, fs, loadConf, log, num, rand, sleep } = core

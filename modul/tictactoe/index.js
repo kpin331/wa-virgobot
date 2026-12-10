@@ -1,4 +1,4 @@
-// modul/jadul/tictactoe.js — tic-tac-toe PvP.
+// modul/tictactoe/index.js — tic-tac-toe PvP.
 // Gratis: semua orang bisa main, termasuk yang belum .daftar. Tidak ada taruhan dan tidak ada hadiah.
 // Taruhan: kedua pemain wajib terdaftar dan memakai api.wager (min Rp1.000).
 const WAIT_MS = 60 * 1000

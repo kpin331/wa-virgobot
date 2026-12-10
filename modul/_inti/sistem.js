@@ -1,5 +1,5 @@
 // modul/_inti/sistem.js — pemantauan CPU/RAM/disk dan versi Baileys (untuk .ping/.info).
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { BOT_CPU_LIMIT_PERCENT, execFileP, fs, os, path, sleep } = core

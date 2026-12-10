@@ -1,5 +1,5 @@
 // modul/_inti/gambar.js — mesin pencarian gambar, Pixiv, dan Pinterest.
-// Di-require langsung oleh virgobot8.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
+// Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
 const { PIXIV_COOKIE, execFileP, fs, loadConf, log, rand } = core

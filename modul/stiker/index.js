@@ -1,5 +1,5 @@
 // modul/stiker/index.js — Stiker: .s .sd .sbs* .sc* .sa/.sad .smeme/.smemed .swm dan pengaturannya (.setpack .setlimitsa .setfps)
-// Dipindahkan dari virgobot8.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
+// Dipindahkan dari virgobot.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
 const { downloadMediaMessage, prepareWAMessageMedia } = require('@whiskeysockets/baileys')

@@ -1,4 +1,4 @@
-// modul/jadul/blackjack.js — blackjack lawan bandar, taruhan wallet. Pakai api.wager.
+// modul/blackjack/index.js — blackjack lawan bandar, taruhan wallet. Pakai api.wager.
 // Batal/nyerah hanya mengembalikan setengah taruhan; timeout dianggap kalah.
 // Saat bot mati di tengah tangan, flush me-refund; kalau crash, hold dipulihkan dari taruhan.json.
 const TURN_MS = 60 * 1000

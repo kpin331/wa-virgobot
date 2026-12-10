@@ -1,5 +1,5 @@
 // modul/unduh/index.js — Unduhan & musik: .dl .dla .play .spotify .nndsearch .sauce .del dan tautan platform (.fb .ig .yt .tt .x .nnd ...)
-// Dipindahkan dari virgobot8.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
+// Dipindahkan dari virgobot.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
 const fs = require('fs')
@@ -231,6 +231,6 @@ module.exports = (api) => {
     direct: true,
     cmds: Object.keys(HANDLERS),
     run: (mctx) => HANDLERS[mctx.cmd](mctx),
-    expose: { pending: (mctx) => pending(core, mctx) }, // dipakai virgobot8.js untuk balasan angka/pilihan (.play, .sauce, .nndsearch, opsi unduhan)
+    expose: { pending: (mctx) => pending(core, mctx) }, // dipakai virgobot.js untuk balasan angka/pilihan (.play, .sauce, .nndsearch, opsi unduhan)
   }
 }

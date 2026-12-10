@@ -1,4 +1,4 @@
-// modul/jadul/math.js — soal hitung singkat, hanya di grup aktif. State di memori.
+// modul/math/index.js — soal hitung singkat, hanya di grup aktif. State di memori.
 const TIME_MS = 60 * 1000
 const REWARD_WALLET = 2000
 const REWARD_XP = 10
