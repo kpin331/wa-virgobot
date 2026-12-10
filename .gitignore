@@ -15,6 +15,7 @@ start.bat
 start.sh
 .env
 cookies.txt
+ai_config.json
 *.log
 
 # Data pemain / data pribadi
