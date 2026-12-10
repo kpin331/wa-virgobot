@@ -789,16 +789,14 @@ modApi.core = {
 function loadModules() {
   let files
   try {
-    // Modul = folder modul/<nama>/index.js ATAU berkas modul/jadul/<nama>.js (berkas di modul/ langsung masih diterima).
-    // Nama berawalan "_" diabaikan. Urutan muat tetap menurut nama, di folder mana pun berkasnya.
+    // Modul = folder modul/<nama>/index.js (berkas .js langsung di modul/ juga diterima).
+    // Nama berawalan "_" diabaikan. Urutan muat = urutan nama.
     const isFile = (e) => !e.name.startsWith('_') && e.isFile() && e.name.endsWith('.js')
-    const top = fs.readdirSync(MOD_DIR, { withFileTypes: true })
-    files = top
-      .filter((e) => isFile(e) || (!e.name.startsWith('_') && e.isDirectory() && fs.existsSync(path.join(MOD_DIR, e.name, 'index.js'))))
+    const isModDir = (e) => !e.name.startsWith('_') && e.isDirectory() && fs.existsSync(path.join(MOD_DIR, e.name, 'index.js'))
+    files = fs.readdirSync(MOD_DIR, { withFileTypes: true })
+      .filter((e) => isFile(e) || isModDir(e))
       .map((e) => e.name)
-    const jadul = path.join(MOD_DIR, 'jadul')
-    if (fs.existsSync(jadul)) files.push(...fs.readdirSync(jadul, { withFileTypes: true }).filter(isFile).map((e) => `jadul/${e.name}`))
-    files.sort((a, b) => (path.basename(a) < path.basename(b) ? -1 : 1))
+      .sort()
   }
   catch (e) { log(e.code === 'ENOENT' ? 'ℹ️ Folder modul tidak ditemukan, fitur modul tidak aktif.' : `⚠️ Folder modul tidak terbaca: ${e.message}`); return }
   for (const f of files) {
