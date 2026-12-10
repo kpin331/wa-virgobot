@@ -1,4 +1,4 @@
-// modul/grup/index.js — Perintah grup: .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp
+// modul/grup/index.js — Perintah grup: .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp .tambahkegrup
 // Dipindahkan dari virgobot8.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
@@ -92,7 +92,7 @@ module.exports = (api) => {
   // .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember
   async function cmd_hidetag(mctx) {
     const { arg, cmd, first, from, isOwner, jid, m, msg, react, reply, send, sock, submit, text } = mctx
-    const { OWNER_IDS, PHONE, botIds, findParticipant, getMeta, getWelcome, isAdminP, loadConf, log, num, participantNums, rawArg, resolveMedia, saveConf, senderIds } = core
+    const { OWNER_IDS, PHONE, botIds, findParticipant, getMeta, getWelcome, isAdminP, loadConf, log, num, participantNums, rawArg, resolveMedia, saveConf, senderIds, withTimeout } = core
     let meta = null
     try { meta = await getMeta(sock, jid) } catch (e) { log(`⚠️ ${cmd}: ${e.message}`) }
     if (!isOwner) {
@@ -125,8 +125,6 @@ module.exports = (api) => {
       return send({ text: pesan, mentions })
     }
 
-    if (!isAdminP(findParticipant(meta, botIds(sock)))) return reply('❌ Bot harus jadi admin grup dulu.')
-
     if (cmd === '.kick') {
       const ctx = m.extendedTextMessage?.contextInfo
       const tags = ctx?.mentionedJid || []
@@ -135,8 +133,20 @@ module.exports = (api) => {
       if (!target) return reply('Gunakan: *.kick @user*, atau balas pesan orangnya dengan *.kick*')
       const p = findParticipant(meta, [target])
       const nums = [num(target), ...participantNums(p)]
+      const isBotTarget = nums.includes(PHONE) || botIds(sock).some((j) => j && nums.includes(num(j)))
+      if (isBotTarget) {
+        try {
+          log(`🚪 .kick bot sendiri dari ${jid} oleh ${from}`)
+          await send({ text: '👋 Bot keluar dari grup.' }, { quoted: msg }).catch(() => {})
+          await withTimeout(sock.groupLeave(jid), 15000, 'Keluar grup')
+          return
+        } catch (e) {
+          log(`❌ .kick (bot): ${e.message}`)
+          return reply('❌ Gagal mengeluarkan bot: ' + e.message.split('\n')[0])
+        }
+      }
+      if (!isAdminP(findParticipant(meta, botIds(sock)))) return reply('❌ Bot harus jadi admin grup dulu.')
       if (nums.some((n) => OWNER_IDS.includes(n))) return reply('❌ Tidak bisa mengeluarkan owner.')
-      if (nums.includes(PHONE) || botIds(sock).some((j) => j && nums.includes(num(j)))) return reply('❌ Tidak bisa mengeluarkan bot.')
       if (!p) return reply('❌ Target tidak ada di grup ini.')
       if (isAdminP(p)) return reply('❌ Tidak bisa mengeluarkan admin grup.')
       try {
@@ -150,6 +160,8 @@ module.exports = (api) => {
         return reply('❌ Gagal mengeluarkan: ' + e.message.split('\n')[0])
       }
     }
+
+    if (!isAdminP(findParticipant(meta, botIds(sock)))) return reply('❌ Bot harus jadi admin grup dulu.')
 
     if (cmd === '.setnamagc' || cmd === '.setdeskripsigc') {
       const isName = cmd === '.setnamagc'
@@ -206,6 +218,51 @@ module.exports = (api) => {
     return
   }
 
+  // .tambahkegrup <link>
+  async function cmd_tambahkegrup(mctx) {
+    const { first, from, isOwner, m, reply, sock, text } = mctx
+    const { getMeta, loadConf, log, rawArg, unwrapDoc, withTimeout } = core
+    if (!isOwner) return reply('❌ Khusus owner.')
+    const qm = unwrapDoc(m.extendedTextMessage?.contextInfo?.quotedMessage)
+    const qText = qm?.conversation || qm?.extendedTextMessage?.text || qm?.imageMessage?.caption || qm?.videoMessage?.caption || ''
+    const src = rawArg(text, first) || qText.trim()
+    const match = src.match(/(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([0-9A-Za-z_-]{10,})/i)
+    if (!match) {
+      return reply('Gunakan: *.tambahkegrup <link grup>*\nContoh: .tambahkegrup https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv\n\nBisa juga dengan membalas pesan yang berisi link undangan grup.')
+    }
+    const code = match[1]
+    try {
+      const rawJid = await withTimeout(sock.groupAcceptInvite(code), 15000, 'Gabung grup')
+      if (!rawJid) {
+        log(`📩 .tambahkegrup ${code} oleh ${from}: menunggu persetujuan admin`)
+        return reply('📩 Permintaan bergabung telah dikirim (grup mungkin memerlukan persetujuan admin).')
+      }
+      const groupJid = String(rawJid).includes('@') ? String(rawJid) : `${rawJid}@g.us`
+      let subject = ''
+      try { subject = (await getMeta(sock, groupJid)).subject || '' } catch {}
+      const aktif = loadConf().groups.includes(groupJid)
+      log(`✅ .tambahkegrup berhasil: ${groupJid}${subject ? ` (${subject})` : ''} oleh ${from}`)
+      return reply(
+        `✅ Bot berhasil bergabung ke grup${subject ? ` *${subject}*` : ''}.` +
+        (aktif ? '' : '\nℹ️ Bot belum aktif di grup itu. Ketik *.aktif* di dalam grup untuk mengaktifkannya.')
+      )
+    } catch (e) {
+      const status = Number(e?.output?.statusCode || e?.data?.attrs?.code)
+      const msg1 = String(e?.message || '').split('\n')[0]
+      log(`❌ .tambahkegrup ${code}: ${msg1} (status ${status || '?'})`)
+      if (status === 409 || /conflict|already/i.test(msg1)) {
+        return reply('ℹ️ Bot sudah berada di dalam grup tersebut.')
+      }
+      if ([400, 404, 410].includes(status) || /not-found|gone|invalid/i.test(msg1)) {
+        return reply('❌ Link undangan tidak valid, sudah kedaluwarsa, atau sudah direset.')
+      }
+      if ([401, 403].includes(status) || /not-authorized|forbidden/i.test(msg1)) {
+        return reply('❌ Bot tidak diizinkan bergabung ke grup ini (mungkin pernah dikeluarkan oleh admin).')
+      }
+      return reply(`❌ Gagal bergabung ke grup: ${msg1}`)
+    }
+  }
+
   const HANDLERS = {
     '.listadmin': cmd_listadmin,
     '.infogc': cmd_infogc,
@@ -218,6 +275,7 @@ module.exports = (api) => {
     '.setdeskripsigc': cmd_hidetag,
     '.sambutmember': cmd_hidetag,
     '.getpp': cmd_getpp,
+    '.tambahkegrup': cmd_tambahkegrup,
   }
 
   return {
@@ -232,12 +290,13 @@ module.exports = (api) => {
 
 _Admin_
 ▸ *.hidetag <pesan>* — tag semua secara tersembunyi
-▸ *.kick @user* — keluarkan anggota
+▸ *.kick @user* — keluarkan anggota (termasuk bot sendiri)
 ▸ *.setppgc* — ganti foto grup
 ▸ *.setnamagc <nama>* — ganti nama grup
 ▸ *.setdeskripsigc <teks>* — ganti deskripsi
 ▸ *.sambutmember aktif/nonaktif/<pesan>* — sambutan anggota baru
 ▸ *.setgambarsm pp/custom* — gambar sambutan`,
+      pengaturan: `▸ *.tambahkegrup <link>* — masukkan bot ke grup lewat link (owner)`,
     },
     direct: true,
     cmds: Object.keys(HANDLERS),

@@ -111,7 +111,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin | audio, efek | direct; mesin: `_inti/stiker.js` |
 | `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `kit.js` = balasan angka |
 | `gambar/` | .pin .pixiv .nsfw | carigambar, pengaturan | direct; mesin: `_inti/gambar.js` |
-| `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp | grup | direct; helper: `_inti/grup.js` |
+| `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp .tambahkegrup | grup, pengaturan | direct; helper: `_inti/grup.js` |
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist | grup, pengaturan | direct; penjaga: `_inti/keamanan.js` |
 | `afk/` | .afk | grup | direct; pengecekan pesan masuk di `_inti/afk.js` |
 | `alat/` | .qr .qrscan | — | direct; pustaka: `_inti/qr.js` |

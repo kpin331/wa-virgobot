@@ -110,8 +110,8 @@ async function cmdSetbio(c) {
 }
 
 async function cmdDelUser(c) {
-  const { findPlayerTarget, judolLoad, judolSave, log, playerIsOwner, userData, userDeleteHooks, userIndex, userSave } = core
-  const { m, arg, isOwner, from, reply } = c
+  const { findPlayerTarget, judolLoad, judolSave, log, playerIsOwner, playerWho, userData, userDeleteHooks, userFind, userIndex, userSave } = core
+  const { m, arg, isOwner, realOwner, from, reply } = c
   if (!isOwner) return reply('❌ Khusus owner.')
   const firstTok = arg.split(/\s+/).filter(Boolean)[0] || ''
   const t = await findPlayerTarget(c, firstTok.startsWith('@') ? '' : firstTok)
@@ -121,7 +121,10 @@ async function cmdDelUser(c) {
   if (!t.key) return reply('❌ Pengguna itu belum terdaftar.')
   const key = t.key
   const rec = userData[key]
-  if (playerIsOwner(rec)) return reply('❌ Tidak bisa menghapus data owner.')
+  const who = await playerWho(c)
+  const myKey = userFind(who.ids)
+  const isSelf = !!myKey && key === myKey
+  if (playerIsOwner(rec) && !isSelf && !realOwner) return reply('❌ Tidak bisa menghapus data owner.')
   const label = `${rec.nama || 'Pengguna'} (${rec.nomor || key})`
   for (const [id, k] of [...userIndex]) if (k === key) userIndex.delete(id)
   delete userData[key]

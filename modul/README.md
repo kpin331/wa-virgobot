@@ -11,7 +11,7 @@ Bot memuat otomatis: `modul/jadul/<nama>.js` (modul satu file) **atau** `modul/<
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin |
 | `unduh/` | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd (+ `kit.js`: balasan angka/pilihan) |
 | `gambar/` | .pin .pixiv .nsfw |
-| `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp |
+| `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp .tambahkegrup |
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist |
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
