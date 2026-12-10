@@ -67,6 +67,10 @@ function listUrlMsg(url) {
     // Hanya video biasa (sm/nm/so/angka) dan Shorts (/shorts/ss<angka>). Mylist, seri, profil, tag, dan siaran langsung (lv) ditolak.
     const single = h === 'nico.ms' ? /^\/(?:sm|nm|so)?\d+/.test(p) : /^\/(?:watch\/(?:sm|nm|so)?|shorts\/(?:ss|sm|nm|so)?)\d+/.test(p)
     if (!single) return '❌ Mylist, seri, profil, atau halaman daftar Niconico tidak bisa diunduh. Kirim link satu video saja.'
+  } else if (core.isPinterestHost(url)) {
+    // Hanya satu pin (pinterest.com/pin/<id>) atau link pendek pin.it/<kode>. Board, profil, dan pencarian ditolak.
+    const short = hostIs(h, 'pin.it') && /^\/[\w-]{3,}\/?$/.test(p)
+    if (!short && !core.pinterestPinId(url)) return '❌ Board, profil, atau halaman pencarian Pinterest tidak bisa diunduh. Kirim link satu pin saja.'
   }
   return ''
 }
@@ -191,6 +195,13 @@ async function downloadVideo(url, outFile) {
       '-f', fmt, ...(capped ? ['-S', CAPPED_SORT] : []), ...ytdlpCookieArgs(url, cookieFile),
       '--max-filesize', `${MAX_VIDEO_MB}M`, '-o', outFile, url,
     ], { timeout: DL_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, onStdout: makeProgressLogger(label) })
+  } catch (e) {
+    // Pinterest: yt-dlp gagal (atau tidak terpasang) -> coba ambil mp4/HLS langsung dari halaman pin.
+    // Kalau cadangan ikut gagal, galat asli yt-dlp yang dilempar (dipakai gallery-dl dan platformErrorText).
+    if (!core.isPinterestHost(url) || e.killed) throw e
+    log(`📌 yt-dlp gagal (${ytdlpWhy(e)}), mencoba ambil video langsung dari halaman pin`)
+    try { await core.downloadPinterestVideoDirect(url, outFile); log('✅ Video pin diambil langsung dari halaman') }
+    catch (err) { fs.rmSync(outFile, { force: true }); log(`⚠️ Ambil langsung gagal: ${String(err.message).split('\n')[0]}`); throw e }
   } finally { fs.rmSync(cookieFile, { force: true }) }
   core.cacheStore(key, outFile, 'video unduhan')
 }
@@ -218,7 +229,7 @@ async function extractAudio(input, output) {
 // ===== Unduhan foto / story (gallery-dl) =====
 // Cadangan kalau yt-dlp gagal: postingan foto, carousel, dan story.
 // Perlu: pip install gallery-dl. Untuk story IG, isi GDL_COOKIES di start.bat (jalur file cookies.txt).
-const GDL_HOSTS = ['instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'facebook.com', 'fb.watch']
+const GDL_HOSTS = ['instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'facebook.com', 'fb.watch', 'pinterest.com']
 // Tanda kutip di sekitar jalur dibuang: `set GDL_COOKIES="C:\...\cookies.txt"` di file .bat membuat tanda kutipnya ikut masuk ke nilai variabel.
 const GDL_COOKIES = (process.env.GDL_COOKIES || '').trim().replace(/^(["'])(.*)\1$/, '$2').trim()
 const GDL_MAX_ITEMS = 20

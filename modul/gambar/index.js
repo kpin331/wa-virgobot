@@ -3,6 +3,8 @@
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
 
+const fs = require('fs')
+
 module.exports = (api) => {
   const core = api.core
 
@@ -29,13 +31,13 @@ module.exports = (api) => {
   // .pin
   async function cmd_pin(mctx) {
     const { arg, from, jid, m, msg, react, reply, send, submit } = mctx
-    const { IMG_SEARCH_COUNT, PINTEREST_HOSTS, cleanTmp, downloadPinimg, downloadPinterestPinImage, fetchPinterestPinPage, findUrl, isAllowedUrl, isPinterestHost, log, pinRemember, pinterestPinId, pinterestSearch, recordResult, resolvePinterestShortLink, uid } = core
+    const { IMG_SEARCH_COUNT, MAX_VIDEO_MB, PINTEREST_HOSTS, cleanTmp, downloadPinimg, downloadPinterestPinImage, downloadVideo, fetchPinterestPinPage, findUrl, isAllowedUrl, isPinterestHost, log, pinRemember, pinterestPinId, pinterestSearch, platformErrorText, recordResult, resolvePinterestShortLink, tryGalleryFallback, uid, ytdlpWhy } = core
     const inputUrl = findUrl(arg, m)
     if (inputUrl && (!isAllowedUrl(inputUrl, PINTEREST_HOSTS) || !isPinterestHost(inputUrl))) return reply('❌ Link ini bukan dari Pinterest.')
     const pinIdFromUrl = inputUrl ? pinterestPinId(inputUrl) : null
     const isPinLink = !!(pinIdFromUrl || (inputUrl && (() => { try { return new URL(inputUrl).hostname.toLowerCase().endsWith('pin.it') } catch { return false } })()))
     if (inputUrl && !isPinLink) return reply('❌ Link pin Pinterest tidak valid.')
-    if (!inputUrl && !arg) return reply('Gunakan: *.pin <kata kunci>* atau kirim link Pinterest.')
+    if (!inputUrl && !arg) return reply('Gunakan: *.pin <kata kunci>* atau kirim link pin Pinterest (gambar/video).')
     return submit(async () => {
       const prefix = `pin_${uid()}`
       try {
@@ -44,11 +46,35 @@ module.exports = (api) => {
           if (!pinIdFromUrl) pinUrl = await resolvePinterestShortLink(pinUrl)
           const pinId = pinterestPinId(pinUrl)
           if (!pinId) throw new Error('pin tidak ditemukan')
-          await reply('📌 Mengambil gambar pin...')
+          await reply('📌 Mengambil pin...')
+          const canonUrl = `https://www.pinterest.com/pin/${pinId}/`
           const page = await fetchPinterestPinPage(pinUrl, pinId)
-          if (page.video) { await reply('❌ Pin video belum didukung, hanya pin gambar.'); return }
+          const caption = `📌 Pinterest: ${canonUrl}`
+          if (page.video) {
+            // Pin video: yt-dlp -> ambil langsung dari halaman -> gallery-dl (semua ada di downloadVideo / tryGalleryFallback)
+            const outF = `tmp/${prefix}.mp4`
+            try {
+              await reply('🎬 Pin ini video, mengunduh...')
+              await downloadVideo(canonUrl, outF)
+              const size = fs.statSync(outF).size
+              if (size > MAX_VIDEO_MB * 1024 * 1024) { await reply(`❌ Video terlalu besar (${(size / 1048576).toFixed(1)} MB).`); return }
+              const hasil = await send({ video: fs.readFileSync(outF), mimetype: 'video/mp4', caption }, { quoted: msg })
+              recordResult(hasil, jid, from)
+              log(`✅ .pin video selesai: ${pinId}`)
+              return
+            } catch (e) {
+              // Deteksi video hanya tebakan (page.weak) dan ada gambar: kirim gambarnya saja
+              if (page.weak && page.imageUrl) log(`⚠️ .pin ${pinId}: bukan video sungguhan (${ytdlpWhy(e)}), kirim gambar`)
+              else {
+                if (await tryGalleryFallback(canonUrl, e, `${prefix}_g`, async (content) => recordResult(await send(content, { quoted: msg }), jid, from))) return
+                log(`❌ .pin video: ${ytdlpWhy(e)}`)
+                await reply('❌ Gagal mengunduh video pin: ' + platformErrorText(e)).catch(() => {})
+                return
+              }
+            }
+          }
           const buf = await downloadPinterestPinImage(page.imageUrl, pinUrl, prefix)
-          const hasil = await send({ image: buf, caption: `📌 Pinterest: https://www.pinterest.com/pin/${pinId}/` }, { quoted: msg })
+          const hasil = await send({ image: buf, caption }, { quoted: msg })
           recordResult(hasil, jid, from)
           log(`✅ .pin link selesai: ${pinId}`)
           return
@@ -155,7 +181,7 @@ module.exports = (api) => {
     name: 'gambar',
     menuOrder: 5,
     menus: {
-      carigambar: `▸ *.pin <kata kunci/link>* — 1 gambar Pinterest
+      carigambar: `▸ *.pin <kata kunci/link>* — 1 gambar Pinterest (link pin video juga bisa)
 ▸ *.pixiv <kata kunci/link>* — 1 ilustrasi Pixiv`,
       pengaturan: `▸ *.nsfw on/off* — konten dewasa Pixiv & .sauce (owner)`,
     },

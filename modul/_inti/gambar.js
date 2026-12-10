@@ -403,7 +403,7 @@ function pinterestPinId(url) {
   try {
     const u = new URL(url)
     if (!isPinterestHost(url) || u.hostname.toLowerCase().endsWith('pin.it')) return null
-    const m = u.pathname.match(/^\/pin\/(\d+)(?:\/|$)/)
+    const m = u.pathname.match(/^\/pin\/(?:[^/]*--)?(\d+)(?:\/|$)/)
     return m ? m[1] : null
   } catch { return null }
 }
@@ -434,7 +434,66 @@ async function resolvePinterestShortLink(url) {
 function decodeHtmlAttr(s) {
   return String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\\u002F/g, '/')
 }
-async function fetchPinterestPinPage(pinUrl, pinId) {
+// Cari data pin sendiri di JSON bawaan halaman (__PWS_*), supaya video "pin terkait" tidak salah ambil.
+function findPinNode(root, pinId) {
+  let budget = 200000
+  const walk = (n, depth) => {
+    if (!n || typeof n !== 'object' || depth > 10 || budget-- < 0) return null
+    if (!Array.isArray(n)) {
+      const hit = n[pinId]
+      if (hit && typeof hit === 'object' && (hit.videos || hit.images || hit.story_pin_data)) return hit
+      if (String(n.id) === pinId && (n.videos || n.images || n.story_pin_data)) return n
+    }
+    for (const k of Array.isArray(n) ? n.keys() : Object.keys(n)) {
+      const r = walk(n[k], depth + 1)
+      if (r) return r
+    }
+    return null
+  }
+  return walk(root, 0)
+}
+// Pilih URL video terbaik dari video_list: mp4 dulu (resolusi terbesar <= 1280), lalu HLS (m3u8).
+function pickPinVideoUrl(videoList) {
+  const items = Object.values(videoList || {}).filter((v) => v && typeof v.url === 'string' && /^https:\/\/[\w.-]*pinimg\.com\//i.test(v.url))
+  const area = (v) => (Number(v.width) || 0) * (Number(v.height) || 0)
+  const mp4 = items.filter((v) => /\.mp4(?:[?#]|$)/i.test(v.url)).sort((a, b) => area(b) - area(a))
+  const ok = mp4.find((v) => Math.max(Number(v.width) || 0, Number(v.height) || 0) <= 1280) || mp4[mp4.length - 1]
+  if (ok) return ok.url
+  const hls = items.find((v) => /\.m3u8(?:[?#]|$)/i.test(v.url))
+  return hls ? hls.url : null
+}
+// Ambil URL video milik pin ini saja: meta tag dulu (khusus pin), lalu JSON data pin itu sendiri.
+function extractPinVideoUrl(html, pinId) {
+  const meta = (names) => {
+    for (const n of names) {
+      const rx = new RegExp(`<meta[^>]+(?:property|name)=["']${n}["'][^>]+content=["']([^"']+)`, 'i')
+      const rx2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${n}["']`, 'i')
+      const v = (html.match(rx) || html.match(rx2) || [])[1]
+      if (v) { const u = decodeHtmlAttr(v); if (/^https:\/\/[\w.-]*pinimg\.com\/.+\.(?:mp4|m3u8)(?:[?#]|$)/i.test(u)) return u }
+    }
+    return null
+  }
+  const fromMeta = meta(['og:video', 'og:video:url', 'og:video:secure_url', 'twitter:player:stream'])
+  if (fromMeta) return fromMeta
+  const scripts = html.matchAll(/<script[^>]+type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi)
+  for (const sc of scripts) {
+    if (!sc[1].includes(pinId)) continue
+    let data
+    try { data = JSON.parse(sc[1]) } catch { continue }
+    const node = findPinNode(data, pinId)
+    if (!node) continue
+    const direct = pickPinVideoUrl(node.videos?.video_list)
+    if (direct) return direct
+    const pages = node.story_pin_data?.pages || []
+    for (const pg of pages) for (const b of pg.blocks || []) {
+      const u = pickPinVideoUrl(b.video?.video_list)
+      if (u) return u
+    }
+  }
+  return null
+}
+// Halaman pin + pemeriksaan identitas. Mengembalikan HTML.
+async function loadPinterestHtml(pinUrl, pinId) {
   const res = await core.withTimeout(fetch(pinUrl, {
     redirect: 'follow',
     headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', Accept: 'text/html' },
@@ -450,15 +509,54 @@ async function fetchPinterestPinPage(pinUrl, pinId) {
   if ((canonicalId !== pinId && finalId !== pinId) || !html.includes(pinId)) {
     throw new Error('identitas pin tidak cocok')
   }
-  if (/<video\b|property=["']og:type["'][^>]*content=["']video|"video_list"\s*:/i.test(html)) return { video: true }
+  return html
+}
+// Hasil: { video: false, imageUrl } untuk pin gambar, atau { video: true, videoUrl|null, imageUrl|null, weak } untuk pin video.
+// weak = true bila "video" hanya ditebak dari isi halaman (bisa salah karena pin terkait); pemanggil boleh jatuh ke gambar.
+async function fetchPinterestPinPage(pinUrl, pinId) {
+  const html = await loadPinterestHtml(pinUrl, pinId)
   let imageUrl = null
   const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i) ||
     html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)
   if (og) imageUrl = decodeHtmlAttr(og[1])
-  if (!imageUrl || !/^https:\/\/i\.pinimg\.com\//i.test(imageUrl)) throw new Error('URL gambar pin tidak ditemukan')
-  if (/\.(?:gif|mp4)(?:[?#]|$)/i.test(imageUrl)) return { video: true }
-  if (/placeholder|blank|avatars/i.test(imageUrl) || /\/236x\//i.test(imageUrl)) throw new Error('gambar placeholder/thumbnail ditolak')
-  return { imageUrl, video: false }
+  if (imageUrl && (!/^https:\/\/i\.pinimg\.com\//i.test(imageUrl) || /placeholder|blank|avatars/i.test(imageUrl) || /\/236x\//i.test(imageUrl))) imageUrl = null
+  const videoUrl = extractPinVideoUrl(html, pinId)
+  if (videoUrl) return { video: true, videoUrl, imageUrl, weak: false }
+  if (/<video\b|property=["']og:type["'][^>]*content=["']video|"video_list"\s*:/i.test(html) || (imageUrl && /\.(?:gif|mp4)(?:[?#]|$)/i.test(imageUrl))) {
+    return { video: true, videoUrl: null, imageUrl, weak: true }
+  }
+  if (!imageUrl) throw new Error('URL gambar pin tidak ditemukan')
+  return { video: false, imageUrl }
+}
+// Ubah link Pinterest apa pun (pin.it, domain regional, slug, query) menjadi https://www.pinterest.com/pin/<id>/
+async function normalizePinterestPinUrl(url) {
+  if (!isPinterestHost(url)) throw new Error('bukan link Pinterest')
+  let cur = url
+  if (new URL(cur).hostname.toLowerCase().endsWith('pin.it')) cur = await resolvePinterestShortLink(cur)
+  const id = pinterestPinId(cur)
+  if (!id) throw new Error('pin tidak ditemukan')
+  return `https://www.pinterest.com/pin/${id}/`
+}
+// Cadangan tanpa yt-dlp: ambil mp4 (atau HLS lewat ffmpeg) langsung dari URL video di halaman pin.
+async function downloadPinterestVideoDirect(pinUrl, outFile) {
+  const pinId = pinterestPinId(pinUrl)
+  if (!pinId) throw new Error('pin tidak ditemukan')
+  const page = await fetchPinterestPinPage(pinUrl, pinId)
+  if (!page.videoUrl) throw new Error('URL video pin tidak ditemukan')
+  if (!/^https:\/\/[\w.-]*pinimg\.com\//i.test(page.videoUrl)) throw new Error('URL video tidak valid')
+  const maxBytes = core.MAX_VIDEO_MB * 1024 * 1024
+  if (/\.m3u8(?:[?#]|$)/i.test(page.videoUrl)) {
+    await execFileP('ffmpeg', ['-y', '-loglevel', 'error', '-i', page.videoUrl, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-fs', String(maxBytes), outFile], { timeout: core.DL_TIMEOUT_MS })
+  } else {
+    const res = await core.withTimeout(fetch(page.videoUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.pinterest.com/' } }), 30000, 'Unduh video pin')
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const len = Number(res.headers.get('content-length') || 0)
+    if (len > maxBytes) { try { await res.body?.cancel() } catch {}; throw new Error('video terlalu besar') }
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.length > maxBytes) throw new Error('video terlalu besar')
+    fs.writeFileSync(outFile, buf)
+  }
+  if (!fs.existsSync(outFile) || fs.statSync(outFile).size < 10 * 1024) { fs.rmSync(outFile, { force: true }); throw new Error('video pin kosong atau rusak') }
 }
 async function downloadPinterestPinImage(url, pinUrl, prefix) {
   if (!/^https:\/\/i\.pinimg\.com\//i.test(url) || /placeholder|blank|avatars/i.test(url) || /\/236x\//i.test(url)) {
@@ -478,5 +576,5 @@ async function downloadPinterestPinImage(url, pinUrl, prefix) {
   } finally { fs.rmSync(file, { force: true }) }
 }
 
-return { fetchImageBuffer, downloadPinimg, pinRemember, pinterestSearch, pixivSearch, fetchPixivImage, isPixivHost, extractPixivId, fetchPixivLinkMetadata, PINTEREST_HOSTS, isPinterestHost, pinterestPinId, resolvePinterestShortLink, fetchPinterestPinPage, downloadPinterestPinImage }
+return { fetchImageBuffer, downloadPinimg, pinRemember, pinterestSearch, pixivSearch, fetchPixivImage, isPixivHost, extractPixivId, fetchPixivLinkMetadata, PINTEREST_HOSTS, isPinterestHost, pinterestPinId, resolvePinterestShortLink, fetchPinterestPinPage, downloadPinterestPinImage, normalizePinterestPinUrl, downloadPinterestVideoDirect, extractPinVideoUrl }
 }

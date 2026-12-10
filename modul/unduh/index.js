@@ -1,4 +1,4 @@
-// modul/unduh/index.js — Unduhan & musik: .dl .dla .play .spotify .nndsearch .sauce .del dan tautan platform (.fb .ig .yt .tt .x .nnd ...)
+// modul/unduh/index.js — Unduhan & musik (.dl juga menerima link video Pinterest): .dl .dla .play .spotify .nndsearch .sauce .del dan tautan platform (.fb .ig .yt .tt .x .nnd ...)
 // Dipindahkan dari virgobot.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
@@ -41,16 +41,22 @@ module.exports = (api) => {
   // .dl
   async function cmd_dl(mctx) {
     const { arg, from, jid, m, msg, react, reply, send, submit } = mctx
-    const { MAX_VIDEO_MB, cleanTmp, downloadVideo, findUrl, isAllowedUrl, listUrlMsg, log, platformErrorText, probeVideoInfo, recordResult, tryGalleryFallback, uid, ytdlpWhy } = core
-    const url = findUrl(arg, m)
+    const { MAX_VIDEO_MB, PINTEREST_HOSTS, cleanTmp, downloadVideo, findUrl, isAllowedUrl, isPinterestHost, listUrlMsg, log, normalizePinterestPinUrl, platformErrorText, probeVideoInfo, recordResult, tryGalleryFallback, uid, ytdlpWhy } = core
+    let url = findUrl(arg, m)
     if (!url) return reply('Gunakan: .dl <link>, atau balas pesan berisi link dengan .dl')
-    if (!isAllowedUrl(url)) return reply('❌ Link hanya dari IG / TikTok / FB / YT / X / Niconico.')
+    if (!isAllowedUrl(url, PINTEREST_HOSTS)) return reply('❌ Link hanya dari IG / TikTok / FB / YT / X / Niconico / Pinterest.')
     if (listUrlMsg(url)) return reply(listUrlMsg(url))
+    const isPin = isPinterestHost(url)
     return submit(async () => {
       const prefix = `dl_${uid()}`
       const outF = `tmp/${prefix}.mp4`
       log(`📥 .dl ${url}`)
       try {
+        // Pinterest: link pendek (pin.it) dan domain regional diseragamkan ke https://www.pinterest.com/pin/<id>/
+        if (isPin) {
+          try { url = await normalizePinterestPinUrl(url) }
+          catch (e) { log(`❌ .dl Pinterest: ${String(e.message).split('\n')[0]}`); await reply('❌ Pin tidak ditemukan atau tidak bisa dibuka.').catch(() => {}); return }
+        }
         await reply('Mengunduh video...')
         await downloadVideo(url, outF)
         const size = fs.statSync(outF).size
@@ -66,7 +72,9 @@ module.exports = (api) => {
         recordResult(hasil, jid, from)
       } catch (e) {
         if (await tryGalleryFallback(url, e, `${prefix}_g`, async (content) => recordResult(await send(content, { quoted: msg }), jid, from))) return
-        log(`❌ .dl: ${ytdlpWhy(e)}`); await reply('❌ Gagal: ' + platformErrorText(e)).catch(() => {})
+        log(`❌ .dl: ${ytdlpWhy(e)}`)
+        const hint = isPin && /no video formats|no video|there is no video/i.test(ytdlpWhy(e)) ? 'pin ini bukan video. Untuk pin gambar pakai *.pin <link>*' : platformErrorText(e)
+        await reply('❌ Gagal: ' + hint).catch(() => {})
       }
       finally { cleanTmp(prefix); await react('') }
     })
@@ -218,7 +226,7 @@ module.exports = (api) => {
     name: 'unduh',
     menuOrder: 10,
     menus: {
-      unduh: `▸ *.dl <link>* — video IG, TikTok, FB, YouTube, X, Niconico
+      unduh: `▸ *.dl <link>* — video IG, TikTok, FB, YouTube, X, Niconico, Pinterest
 ▸ *.dla <link>* — MP3 dari platform di atas atau Spotify
 ▸ Per platform: *.ig .tt .fb .yt .x .twitter .nnd <link>*
 ▸ *.nndsearch <kata kunci>* — 10 video Niconico terpopuler, pilih nomor`,

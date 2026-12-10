@@ -15,7 +15,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 |---|---|
 | Node.js **20+** (disarankan 22/24) | Baileys 7 menolak Node lebih lama. Cek: `node -v` |
 | `ffmpeg` di PATH | Konversi video/audio/gif, stiker animasi, `.tomp3`, `.togif` |
-| `yt-dlp` + `gallery-dl` di PATH | `.dl .play .spotify .nnd .sauce` dan tautan platform. Tanpa ini fitur unduh gagal (galat "Command failed") |
+| `yt-dlp` + `gallery-dl` di PATH | `.dl .play .spotify .nnd .sauce` dan tautan platform (termasuk video Pinterest). Tanpa ini fitur unduh gagal (galat "Command failed") |
 | Python + pip | Untuk memasang `yt-dlp` dan `gallery-dl` |
 
 **Opsional:** [Ollama](https://ollama.com) + model (default `gemma3:270m`, lihat `ai_config.json`) untuk `.ai`. Login QR tidak perlu memasang apa pun — `qrcode-terminal` sudah ada di `package.json`.
@@ -108,8 +108,8 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 |---|---|---|---|
 | `stiker/` | .s .sd .sa .sad .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps | stiker, pengaturan | direct; mesin: `_inti/stiker.js` |
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin | audio, efek | direct; mesin: `_inti/stiker.js` |
-| `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `kit.js` = balasan angka |
-| `gambar/` | .pin .pixiv .nsfw | carigambar, pengaturan | direct; mesin: `_inti/gambar.js` |
+| `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `kit.js` = balasan angka; `.dl` juga menerima link **video Pinterest** (lihat catatan Pinterest di bawah tabel) |
+| `gambar/` | .pin .pixiv .nsfw | carigambar, pengaturan | direct; mesin: `_inti/gambar.js`; `.pin <link>` mendukung pin gambar **dan video** |
 | `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp .tambahkegrup | grup, pengaturan | direct; helper: `_inti/grup.js` |
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist | grup, pengaturan | direct; penjaga: `_inti/keamanan.js` |
 | `afk/` | .afk | grup | direct; pengecekan pesan masuk di `_inti/afk.js` |
@@ -140,6 +140,15 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `deretangka/` | .deretangka | game | deret angka TIU CPNS; pakai `api.quiz` & `api.level` |
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
+
+### Catatan Pinterest (`.pin` dan `.dl`)
+
+- **`.pin <kata kunci>`**: cari gambar (tidak berubah). **`.pin <link pin>`**: pin gambar dikirim sebagai gambar; **pin video dikirim sebagai video** (sebelumnya ditolak "belum didukung"). Link `pin.it/...`, domain regional (`id.pinterest.com` dst.), dan slug `/pin/judul--<id>/` diterima.
+- **`.dl <link pin video>`**: Pinterest ditambahkan ke `.dl` saja (bukan `.dla`, bukan `ALLOWED_HOSTS` global; `.dl` memakai `isAllowedUrl(url, PINTEREST_HOSTS)`). Link board/profil/pencarian ditolak oleh `listUrlMsg` (hanya satu pin atau `pin.it/<kode>`). Kalau pin ternyata gambar, `.dl` jatuh ke gallery-dl (terkirim sebagai foto) atau menyarankan `.pin <link>`.
+- **Urutan pengambilan video** (`downloadVideo` di `_inti/unduh.js`): (1) `yt-dlp` memakai ekstraktor Pinterest bawaannya; (2) kalau gagal, `downloadPinterestVideoDirect` (`_inti/gambar.js`) mengambil mp4 (atau HLS lewat ffmpeg) langsung dari halaman pin; (3) di handler, `tryGalleryFallback` (`gallery-dl`, `pinterest.com` ditambahkan ke `GDL_HOSTS`). Bila (2) juga gagal, galat asli yt-dlp yang dilempar.
+- **Normalisasi:** `normalizePinterestPinUrl` mengubah link apa pun menjadi `https://www.pinterest.com/pin/<id>/` (yt-dlp tidak mengenal `pin.it`), jadi cache `video720` juga sama untuk semua bentuk link.
+- **Deteksi video** (`fetchPinterestPinPage`): meta `og:video`/`twitter:player:stream`, lalu JSON data pin itu sendiri (`video_list`, termasuk story pin), bukan video "pin terkait". Bila hanya tebakan (`weak: true`) dan unduhan video gagal, `.pin` mengirim gambarnya.
+- Tidak butuh cookie. Pin privat/dihapus akan membalas galat biasa.
 
 ### Catatan modul `hiburan/` (Omke Gams)
 
@@ -219,8 +228,8 @@ Kenapa penting:
 | `infra.js` | cache, tmp, antrean, test-owner | `withTimeout`, `canNotify`, `cleanTmp/clearTmp`, `ensureDiskRoom`, `queue`, `activeUsers`, `runQueue`, `running`*, `cachedProduce`, `cacheLookup/Store/Sweep`, `cacheSent`, `refreshSessions`, `learnAliases`, `isTestOwnerJids`, `protectedReason` |
 | `keamanan.js` | blacklist, link, penjaga | `isBlacklisted`, `setBlacklist`, `normNum`, `collectTargets`, `hasLink`, `antilinkGuard`, `antiTeleponOnCall`, `incomingStickers`, `rememberIncomingSticker` |
 | `stiker.js` | mesin stiker & konversi | `addExif`, `toStickerImage`, `makeVF/VFSbs/VFCrop`, `makeAnimatedWebp`, `makeSbsaWebp`, `makeSadWebp`, `buildSoundSticker`, `relaySound`, `probeVideoInfo/Duration/Fps`, `makeOgg`, `webpToPng`, `animatedWebpToGif`, `renderMemeStillWebp`, `burnMemeVideo`, `pudinFilter`, `findStickerSource`, `loadSticker`, `parsePackArg`, `LINE`, `THIN` (garis menu) |
-| `unduh.js` | mesin unduhan | `downloadVideo/Audio/Music`, `extractAudio`, `tryGalleryFallback`, `ytdlpWhy`, `isAllowedUrl`, `findUrl`, `PLATFORMS`, `isPlatformUrl`, `dlPending/dlAsking`, `playPending`, `searchSongsYtm`, `searchNiconico`, `nndSearchPending`, `sauceNaoSearch`, `saucePending`, `spotifyResolve`, `resolveMedia`, `unwrapDoc`, `delRecords/recordResult` (catatan `.del`, hanya di memori) |
-| `gambar.js` | gambar & tautan | `fetchImageBuffer`, `downloadPinimg`, `pinterestSearch`, `pixivSearch`, `fetchPixivImage`, `fetchPinterestPinPage`, `resolvePinterestShortLink`, `isPixivHost/isPinterestHost` |
+| `unduh.js` | mesin unduhan (+ cadangan video Pinterest) | `downloadVideo/Audio/Music`, `extractAudio`, `tryGalleryFallback`, `ytdlpWhy`, `isAllowedUrl`, `findUrl`, `PLATFORMS`, `isPlatformUrl`, `dlPending/dlAsking`, `playPending`, `searchSongsYtm`, `searchNiconico`, `nndSearchPending`, `sauceNaoSearch`, `saucePending`, `spotifyResolve`, `resolveMedia`, `unwrapDoc`, `delRecords/recordResult` (catatan `.del`, hanya di memori) |
+| `gambar.js` | gambar & tautan | `fetchImageBuffer`, `downloadPinimg`, `pinterestSearch`, `pixivSearch`, `fetchPixivImage`, `fetchPinterestPinPage` (gambar/video), `resolvePinterestShortLink`, `normalizePinterestPinUrl`, `downloadPinterestVideoDirect`, `isPixivHost/isPinterestHost` |
 | `grup.js` | helper grup & sambutan | `getMeta`, `findParticipant`, `isAdminP`, `senderIds`, `botIds`, `participantNums`, `rawArg`, `GROUP_CMDS`, `GROUP_ONLY_TEXT`, `getWelcome`, `welcomeMembers` |
 | `qr.js` | pustaka QR | `qrLib`*, `jsQrLib`*, `QR_MAX_BYTES`, `QRSCAN_SIZES`, `QRSCAN_MAX_REPLY` |
 | `afk.js` | AFK & nama panggilan | `afkOnMessage`, `afkLoad/Save/Find/Reindex`, `afkData`*, `fmtAfkDur`, `pushNames`, `rememberPushName`, `senderNums` |
@@ -269,6 +278,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | Balasan angka unduhan/.play/.sauce tidak jalan | `unduh/kit.js` (`pending`), `dlPending/playPending/saucePending` di `_inti/unduh.js`; dipanggil dari `handle()` langkah 7 |
 | `.play` / `.spotify` | `_inti/unduh.js` (`searchSongsYtm`, `downloadMusic`, `spotifyResolve`) |
 | `.pin` / `.pixiv` | `gambar/index.js` + `_inti/gambar.js`; cookie `PIXIV_COOKIE` (nilai harus diawali `PHPSESSID=`) |
+| Video Pinterest (`.pin <link>` / `.dl <link>`) gagal | log `📌 yt-dlp gagal ...` lalu `⚠️ Ambil langsung gagal ...`; cek `yt-dlp -U` (ekstraktor Pinterest sering diperbarui), `gallery-dl`, dan `fetchPinterestPinPage`/`extractPinVideoUrl` di `_inti/gambar.js` bila Pinterest mengubah struktur halaman |
 | Cookie/API terasa tidak jalan (IG/FB/X/Nico minta login, `.sauce`, Pixiv R-18, `.ai`) | `node cek-cookies.js` → baca temuan; `--fix` merapikan cookie, `--live` tes SauceNAO/Pixiv/Ollama |
 | `.sauce` | `_inti/unduh.js` (`sauceNaoSearch`, `traceMoeSearch`); `SAUCENAO_API_KEY` |
 | AFK tidak muncul/tidak dicabut | `_inti/afk.js` (`afkOnMessage`), dipanggil di `handle()` langkah 3; data `afk.json`; perintah `afk/index.js` |
