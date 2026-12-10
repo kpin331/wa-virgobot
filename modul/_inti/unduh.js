@@ -177,22 +177,118 @@ const isNicoUrl = (url) => { const h = hostOf(url); return hostIs(h, 'nicovideo.
 const CAPPED_FMT = 'bv*[height<=?720]+ba/b[height<=?720]'
 const CAPPED_SORT = 'res:720,vcodec:h264,acodec:aac'
 
+// ===== Penyesuaian video untuk WhatsApp =====
+// WhatsApp menolak video dengan pesan "This video isn't available because something is wrong with the file"
+// kalau isinya bukan H.264 + AAC di MP4, pikselnya bukan 8-bit yuv420p, dimensinya ganjil, atau indeks (moov)
+// tidak di awal berkas. IG/TikTok/FB/X kadang menyajikan HEVC/VP9/AV1, jadi semua video unduhan dicek dulu
+// dan diubah seperlunya (tanpa ubah video kalau sudah aman).
+const WA_MAX_HEIGHT = 1080 // batas "kualitas tinggi" yang tetap wajar untuk WhatsApp
+const WA_MAX_WIDTH = 1920
+
+// true kalau 'moov' (indeks MP4) ada sebelum 'mdat' (isi video) = faststart.
+// Atom MP4 dibaca berurutan (ftyp -> moov/mdat), jadi tidak perlu membaca seluruh berkas.
+function moovAtFront(file) {
+  try {
+    const size = fs.statSync(file).size
+    const fd = fs.openSync(file, 'r')
+    try {
+      let pos = 0
+      for (let i = 0; i < 64 && pos + 8 <= size; i++) {
+        const head = Buffer.alloc(16)
+        const n = fs.readSync(fd, head, 0, 16, pos)
+        if (n < 8) return false
+        let atomSize = head.readUInt32BE(0)
+        const type = head.toString('latin1', 4, 8)
+        if (atomSize === 1) {
+          if (n < 16) return false
+          atomSize = Number(head.readBigUInt64BE(8))
+        } else if (atomSize === 0) {
+          atomSize = size - pos
+        }
+        if (type === 'moov') return true
+        if (type === 'mdat') return false
+        if (atomSize < 8) return false
+        pos += atomSize
+      }
+      return false
+    } finally { fs.closeSync(fd) }
+  } catch { return false }
+}
+
+async function probeWaVideo(file) {
+  const { stdout } = await execFileP('ffprobe', [
+    '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,width,height', '-of', 'json', file,
+  ])
+  const j = JSON.parse(stdout)
+  const streams = Array.isArray(j.streams) ? j.streams : []
+  const v = streams.find((s) => s.codec_type === 'video')
+  const a = streams.find((s) => s.codec_type === 'audio')
+  if (!v) return { ok: false, v: null, a, vOk: false, aOk: false, fast: false }
+  const vOk = v.codec_name === 'h264' && (v.pix_fmt === 'yuv420p' || v.pix_fmt === 'yuvj420p') &&
+    Number(v.width) > 0 && Number(v.height) > 0 && Number(v.width) % 2 === 0 && Number(v.height) % 2 === 0
+  const aOk = !a || a.codec_name === 'aac'
+  const fast = moovAtFront(file)
+  return { ok: vOk && aOk && fast, v, a, vOk, aOk, fast }
+}
+
+// Ubah video di tempat agar bisa diputar WhatsApp. Mode paling ringan dipilih:
+// sudah H.264/AAC hanya kurang faststart -> remux (tanpa encode ulang), audio saja yang salah -> audio di-encode,
+// video salah -> encode H.264 ulang. Mengembalikan true kalau berkas diubah.
+async function ensureWhatsAppVideo(file, tag = 'video') {
+  let p
+  try { p = await probeWaVideo(file) }
+  catch (e) {
+    log(`⚠️ ${tag}: ffprobe gagal (${String(e.message).split('\n')[0]}), video dikirim apa adanya`)
+    return false
+  }
+  if (p.ok) return false
+  const why = [
+    !p.vOk && `video ${p.v?.codec_name || '?'}/${p.v?.pix_fmt || '?'} ${p.v?.width || '?'}x${p.v?.height || '?'}`,
+    !p.aOk && `audio ${p.a?.codec_name || '?'}`,
+    !p.fast && 'moov di akhir',
+  ].filter(Boolean).join(', ')
+  log(`🎞️ ${tag}: menyesuaikan video untuk WhatsApp (${why})`)
+  const out = `${file}.wa.mp4`
+  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', file, '-map', '0:v:0', '-map', '0:a:0?']
+  if (p.vOk) args.push('-c:v', 'copy')
+  else {
+    const vf = `scale='min(${WA_MAX_WIDTH},iw)':'min(${WA_MAX_HEIGHT},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`
+    args.push('-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-profile:v', 'high')
+  }
+  if (p.a) args.push(...(p.aOk ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '128k', '-ac', '2']))
+  args.push('-movflags', '+faststart', out)
+  try {
+    await execFileP('ffmpeg', args)
+    if (!fs.existsSync(out) || fs.statSync(out).size < 1024) throw new Error('hasil ffmpeg kosong')
+    fs.rmSync(file, { force: true })
+    fs.renameSync(out, file)
+    log(`✅ ${tag}: video sekarang H.264/AAC + faststart, aman untuk WhatsApp`)
+    return true
+  } catch (e) {
+    fs.rmSync(out, { force: true })
+    log(`⚠️ ${tag}: gagal menyesuaikan video (${String(e.stderr || e.message).trim().split('\n').pop().slice(0, 200)}), video dikirim apa adanya`)
+    return false
+  }
+}
+
 async function downloadVideo(url, outFile) {
   assertNotListUrl(url)
-  const key = core.cacheKey('video720', core.normUrlKey(url))
+  const key = core.cacheKey('video_wa_hq', core.normUrlKey(url))
   if (core.cacheLookup(key, outFile, 'video unduhan')) return
   const label = outFile.replace(/^tmp\//, '').replace(/\.mp4$/, '')
   const yt = isYoutubeUrl(url)
   const capped = isNicoUrl(url) // Niconico: selalu maksimal 720p
-  // YouTube: pengaturan lama tidak diubah. Platform lain (IG, TikTok, FB, X): format yang tinggi videonya tidak
-  // diketahui tetap boleh ("<=?720"), dengan cadangan tanpa batas tinggi. Postingan berisi banyak item
-  // (carousel) dianggap playlist oleh yt-dlp, jadi hanya item pertama yang diambil.
-  const fmt = capped ? CAPPED_FMT : yt ? 'bv*[height<=720]+ba/b[height<=720]' : 'bv*[height<=?720]+ba/b[height<=?720]/bv*+ba/b'
+  // YouTube: pengaturan lama tidak diubah. Platform lain (IG, TikTok, FB, X): ambil kualitas terbaik sampai 1080p
+  // (bukan lagi 720p), utamakan H.264/AAC agar tidak perlu encode ulang, dengan cadangan tanpa batas tinggi.
+  // Postingan berisi banyak item (carousel) dianggap playlist oleh yt-dlp, jadi hanya item pertama yang diambil.
+  const fmt = capped ? CAPPED_FMT : yt ? 'bv*[height<=720]+ba/b[height<=720]'
+    : `bv*[height<=?${WA_MAX_HEIGHT}]+ba/b[height<=?${WA_MAX_HEIGHT}]/bv*+ba/b`
+  const sort = capped ? CAPPED_SORT : yt ? '' : `res:${WA_MAX_HEIGHT},vcodec:h264,acodec:aac`
   const cookieFile = `${outFile}.cookies.txt`
   try {
     await execFileP('yt-dlp', [
       '--newline', '--no-playlist', ...(yt ? [] : ['--playlist-items', '1']), '--merge-output-format', 'mp4',
-      '-f', fmt, ...(capped ? ['-S', CAPPED_SORT] : []), ...ytdlpCookieArgs(url, cookieFile),
+      '-f', fmt, ...(sort ? ['-S', sort] : []), ...ytdlpCookieArgs(url, cookieFile),
       '--max-filesize', `${MAX_VIDEO_MB}M`, '-o', outFile, url,
     ], { timeout: DL_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, onStdout: makeProgressLogger(label) })
   } catch (e) {
@@ -203,6 +299,7 @@ async function downloadVideo(url, outFile) {
     try { await core.downloadPinterestVideoDirect(url, outFile); log('✅ Video pin diambil langsung dari halaman') }
     catch (err) { fs.rmSync(outFile, { force: true }); log(`⚠️ Ambil langsung gagal: ${String(err.message).split('\n')[0]}`); throw e }
   } finally { fs.rmSync(cookieFile, { force: true }) }
+  await ensureWhatsAppVideo(outFile, label)
   core.cacheStore(key, outFile, 'video unduhan')
 }
 async function downloadAudio(url, prefix) {
@@ -287,7 +384,14 @@ async function downloadGalleryMedia(url, dirName) {
     if (e.code === 'ENOENT' || e.killed) throw e
     lastErr = e // tetap cek apakah ada file yang sempat terunduh
   }
-  const files = fs.readdirSync(dir)
+  const names = fs.readdirSync(dir)
+  // Video dari gallery-dl juga bisa HEVC/VP9 (mis. IG/FB), jadi disamakan dulu agar bisa diputar WhatsApp.
+  for (const name of names) {
+    if (GDL_VID_EXT.includes(name.slice(name.lastIndexOf('.')).toLowerCase())) {
+      await ensureWhatsAppVideo(`${dir}/${name}`, name)
+    }
+  }
+  const files = names
     .map((name) => {
       const p = `${dir}/${name}`
       const st = fs.statSync(p)
@@ -951,5 +1055,5 @@ function recordResult(sent, jid, requester) {
   if (delRecords.size > DEL_MAX_RECORDS) delRecords.delete(delRecords.keys().next().value)
 }
 
-return { isAllowedUrl, findUrl, listUrlMsg, ytdlpWhy, downloadVideo, downloadAudio, extractAudio, MAX_PHOTO_MB, tryGalleryFallback, PLAY_WAIT_MS, PLAY_MAX_MIN, playPending, trunc, fmtDur, isYoutubeUrl, clearPlay, fetchSongCover, searchSongsYtm, downloadMusic, ytErrorText, mimeExt, unwrapDoc, resolveMedia, PLATFORMS, DL_WAIT_MS, dlPending, dlAsking, isPlatformUrl, hasDlPending, platformErrorText, fmtWait, oneLine, NND_SEARCH_WAIT_MS, nndSearchPending, clearNndSearch, searchNiconico, SAUCE_WAIT_MS, saucePending, sauceAsking, hasSaucePending, sauceCooldownLeft, sauceCooldownMark, scrubSecret, sauceBuildUpload, traceMoeSearch, traceMoeCaption, sauceNaoSearch, sauceNaoCaption, isSpotifyUrl, spotifyResolve, spotifyPick, delRecords, recordResult }
+return { isAllowedUrl, findUrl, listUrlMsg, ytdlpWhy, downloadVideo, downloadAudio, extractAudio, ensureWhatsAppVideo, MAX_PHOTO_MB, tryGalleryFallback, PLAY_WAIT_MS, PLAY_MAX_MIN, playPending, trunc, fmtDur, isYoutubeUrl, clearPlay, fetchSongCover, searchSongsYtm, downloadMusic, ytErrorText, mimeExt, unwrapDoc, resolveMedia, PLATFORMS, DL_WAIT_MS, dlPending, dlAsking, isPlatformUrl, hasDlPending, platformErrorText, fmtWait, oneLine, NND_SEARCH_WAIT_MS, nndSearchPending, clearNndSearch, searchNiconico, SAUCE_WAIT_MS, saucePending, sauceAsking, hasSaucePending, sauceCooldownLeft, sauceCooldownMark, scrubSecret, sauceBuildUpload, traceMoeSearch, traceMoeCaption, sauceNaoSearch, sauceNaoCaption, isSpotifyUrl, spotifyResolve, spotifyPick, delRecords, recordResult }
 }

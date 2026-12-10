@@ -141,12 +141,18 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
 
+### Catatan unduhan video platform (`.dl`, `.ig`, `.tt`, `.fb`, `.x`)
+
+- **Kualitas:** IG, TikTok, FB, dan X mengambil video terbaik sampai 1080p (sebelumnya dibatasi 720p), dengan prioritas H.264/AAC. YouTube dan Niconico tetap memakai batas lamanya (720p).
+- **Kompatibilitas WhatsApp:** WhatsApp menolak video dengan pesan "This video isn't available because something is wrong with the file" bila isinya bukan H.264 + AAC, piksel bukan 8-bit yuv420p, dimensi ganjil, atau indeks MP4 (`moov`) tidak di awal berkas. `ensureWhatsAppVideo` (`_inti/unduh.js`) memeriksa semua video unduhan (termasuk hasil gallery-dl) dan hanya mengubah yang perlu: remux cepat bila cuma `moov`, encode audio bila codec audio salah, atau encode H.264 ulang bila video HEVC/VP9/AV1. Video yang sudah aman tidak disentuh.
+- **Cache:** hasil yang sudah disesuaikan disimpan dengan kunci `video_wa_hq`, jadi berkas lama di cache tidak dipakai lagi.
+
 ### Catatan Pinterest (`.pin` dan `.dl`)
 
 - **`.pin <kata kunci>`**: cari gambar (tidak berubah). **`.pin <link pin>`**: pin gambar dikirim sebagai gambar; **pin video dikirim sebagai video** (sebelumnya ditolak "belum didukung"). Link `pin.it/...`, domain regional (`id.pinterest.com` dst.), dan slug `/pin/judul--<id>/` diterima.
 - **`.dl <link pin video>`**: Pinterest ditambahkan ke `.dl` saja (bukan `.dla`, bukan `ALLOWED_HOSTS` global; `.dl` memakai `isAllowedUrl(url, PINTEREST_HOSTS)`). Link board/profil/pencarian ditolak oleh `listUrlMsg` (hanya satu pin atau `pin.it/<kode>`). Kalau pin ternyata gambar, `.dl` jatuh ke gallery-dl (terkirim sebagai foto) atau menyarankan `.pin <link>`.
 - **Urutan pengambilan video** (`downloadVideo` di `_inti/unduh.js`): (1) `yt-dlp` memakai ekstraktor Pinterest bawaannya; (2) kalau gagal, `downloadPinterestVideoDirect` (`_inti/gambar.js`) mengambil mp4 (atau HLS lewat ffmpeg) langsung dari halaman pin; (3) di handler, `tryGalleryFallback` (`gallery-dl`, `pinterest.com` ditambahkan ke `GDL_HOSTS`). Bila (2) juga gagal, galat asli yt-dlp yang dilempar.
-- **Normalisasi:** `normalizePinterestPinUrl` mengubah link apa pun menjadi `https://www.pinterest.com/pin/<id>/` (yt-dlp tidak mengenal `pin.it`), jadi cache `video720` juga sama untuk semua bentuk link.
+- **Normalisasi:** `normalizePinterestPinUrl` mengubah link apa pun menjadi `https://www.pinterest.com/pin/<id>/` (yt-dlp tidak mengenal `pin.it`), jadi cache `video_wa_hq` juga sama untuk semua bentuk link.
 - **Deteksi video** (`fetchPinterestPinPage`): meta `og:video`/`twitter:player:stream`, lalu JSON data pin itu sendiri (`video_list`, termasuk story pin), bukan video "pin terkait". Bila hanya tebakan (`weak: true`) dan unduhan video gagal, `.pin` mengirim gambarnya.
 - Tidak butuh cookie. Pin privat/dihapus akan membalas galat biasa.
 
@@ -228,7 +234,7 @@ Kenapa penting:
 | `infra.js` | cache, tmp, antrean, test-owner | `withTimeout`, `canNotify`, `cleanTmp/clearTmp`, `ensureDiskRoom`, `queue`, `activeUsers`, `runQueue`, `running`*, `cachedProduce`, `cacheLookup/Store/Sweep`, `cacheSent`, `refreshSessions`, `learnAliases`, `isTestOwnerJids`, `protectedReason` |
 | `keamanan.js` | blacklist, link, penjaga | `isBlacklisted`, `setBlacklist`, `normNum`, `collectTargets`, `hasLink`, `antilinkGuard`, `antiTeleponOnCall`, `incomingStickers`, `rememberIncomingSticker` |
 | `stiker.js` | mesin stiker & konversi | `addExif`, `toStickerImage`, `makeVF/VFSbs/VFCrop`, `makeAnimatedWebp`, `makeSbsaWebp`, `makeSadWebp`, `buildSoundSticker`, `relaySound`, `probeVideoInfo/Duration/Fps`, `makeOgg`, `webpToPng`, `animatedWebpToGif`, `renderMemeStillWebp`, `burnMemeVideo`, `pudinFilter`, `findStickerSource`, `loadSticker`, `parsePackArg`, `LINE`, `THIN` (garis menu) |
-| `unduh.js` | mesin unduhan (+ cadangan video Pinterest) | `downloadVideo/Audio/Music`, `extractAudio`, `tryGalleryFallback`, `ytdlpWhy`, `isAllowedUrl`, `findUrl`, `PLATFORMS`, `isPlatformUrl`, `dlPending/dlAsking`, `playPending`, `searchSongsYtm`, `searchNiconico`, `nndSearchPending`, `sauceNaoSearch`, `saucePending`, `spotifyResolve`, `resolveMedia`, `unwrapDoc`, `delRecords/recordResult` (catatan `.del`, hanya di memori) |
+| `unduh.js` | mesin unduhan (+ cadangan video Pinterest) | `downloadVideo/Audio/Music`, `extractAudio`, `ensureWhatsAppVideo`, `tryGalleryFallback`, `ytdlpWhy`, `isAllowedUrl`, `findUrl`, `PLATFORMS`, `isPlatformUrl`, `dlPending/dlAsking`, `playPending`, `searchSongsYtm`, `searchNiconico`, `nndSearchPending`, `sauceNaoSearch`, `saucePending`, `spotifyResolve`, `resolveMedia`, `unwrapDoc`, `delRecords/recordResult` (catatan `.del`, hanya di memori) |
 | `gambar.js` | gambar & tautan | `fetchImageBuffer`, `downloadPinimg`, `pinterestSearch`, `pixivSearch`, `fetchPixivImage`, `fetchPinterestPinPage` (gambar/video), `resolvePinterestShortLink`, `normalizePinterestPinUrl`, `downloadPinterestVideoDirect`, `isPixivHost/isPinterestHost` |
 | `grup.js` | helper grup & sambutan | `getMeta`, `findParticipant`, `isAdminP`, `senderIds`, `botIds`, `participantNums`, `rawArg`, `GROUP_CMDS`, `GROUP_ONLY_TEXT`, `getWelcome`, `welcomeMembers` |
 | `qr.js` | pustaka QR | `qrLib`*, `jsQrLib`*, `QR_MAX_BYTES`, `QRSCAN_SIZES`, `QRSCAN_MAX_REPLY` |
