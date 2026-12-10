@@ -115,7 +115,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `afk/` | .afk | grup | direct; pengecekan pesan masuk di `_inti/afk.js` |
 | `alat/` | .qr .qrscan | — | direct; pustaka: `_inti/qr.js` |
 | `sistem/` | .ping .info .dlplatformcepat | lainnya, pengaturan | direct; angka dari `_inti/sistem.js` |
-| `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib **.ragnamok** | hiburan, lainnya, rahasia | `.ragnamok` = balasan troll, **jangan diubah** |
+| `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .omkegams .omkegamstl **.ragnamok** | hiburan, lainnya, rahasia | `.ragnamok` = balasan troll, **jangan diubah**; translator Omke Gams di catatan di bawah tabel |
 | `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp | hiburan, pengaturan | mandiri; `ai_config.json` |
 | `akun/` | .daftar .profile/.profil .setbio .deluser/.hapususer | akun, rahasia | |
 | `wallet/` | .wallet .daily .transferwallet .redeem .topsultan .topwallet .topbottom .topgembel .tambahwallet .kurangiwallet .setredeem | ekonomi, pengaturan | |
@@ -140,6 +140,12 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `deretangka/` | .deretangka | game | deret angka TIU CPNS; pakai `api.quiz` & `api.level` |
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
+
+### Catatan modul `hiburan/` (Omke Gams)
+
+- **`.omkegams <kata>`**: (1) akhiran `nya` → `.x` (mis. `punyanya` → `pu.x.x`); (2) sisip `m` setelah vokal (kecuali vokal terakhir dan sebelum `m` alami), mis. `makan` → `mamkamn`, `matahari` → `mamtamhamriers`; (3) `b/p/f` → `v` (mis. `bapak` → `vamvamkers`); (4) akhiran khas: kata kecil berakhiran `i`/`k` → `ers` (mis. `ini` → `imniers`, `kakak` → `kamkamkers`), kata kapital berakhiran `i` → `m` (mis. `Ironi` → `Imromnim`). Beberapa kata dari teks contoh punya bentuk khusus yang tidak ikut aturan umum (mis. `sambil` → `sammvil`, `sana` → `samnam`).
+- **`.omkegamstl <kata>`**: kebalikannya. Karena `b/p/f` semuanya menjadi `v` (tidak bisa dibedakan lagi), hasil `.omkegams` disimpan di memo per kata (di memori, maks 1.000 entri) supaya bisa kembali persis. Tanpa memo (mis. kata dari luar) `v` ditebak menjadi `b` lalu `m` sisipan dan akhiran khas dilepas secara coba-coba sampai hasilnya cocok.
+- Keduanya menerima teks dari argumen atau pesan yang di-reply, maks 2.000 karakter. Kode di `hiburan/index.js`.
 
 ### Catatan modul `judi/` (slot)
 

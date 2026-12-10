@@ -18,7 +18,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot.js) |
 | `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |
 | `gacha/` | .gacha .koleksi .pajang .copot (gacha fumo; data `fumo.json`; animasi kapsul + pilihan 1x/10x) |
-| `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .ragnamok |
+| `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .omkegams .omkegamstl .ragnamok |
 | `level/` | .level .toplevel |
 | `inves/` | .inves .cekinves .cekkoin .tarikinves |
 | `fx/` | .fx .forex .cekfx .cekforex .tarikfx .tarikforex |
