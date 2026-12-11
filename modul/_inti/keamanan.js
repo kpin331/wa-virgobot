@@ -48,7 +48,8 @@ function rememberIncomingSticker(msg) {
 // Nama file yang berdiri sendiri (data.json, sticker.webp) dikecualikan agar tidak salah hapus.
 const SCHEME_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+/i
 const WWW_RE = /\bwww\.[^\s<>"'`]+/i
-const DOMAIN_RE = /(?<![\w@.\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?![a-z0-9_-])(?::\d{1,5})?(?:\/[^\s<>"'`]*)?/gi
+// Titik/strip/garis bawah di depan domain (.situs.com) tidak meloloskan link; yang menempel setelah huruf, angka, atau @ (email) tetap dilewati.
+const DOMAIN_RE = /(?<![a-z0-9@][._-]{0,8})(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?![a-z0-9_-])(?::\d{1,5})?(?:\/[^\s<>"'`]*)?/gi
 
 // Ekstensi file yang sering muncul di chat; jangan dianggap domain bila berdiri sendiri.
 const FILE_EXT = new Set([
