@@ -121,7 +121,7 @@ module.exports = (api) => {
       `📥 Unduh: video ${v.video_maks_mb} MB · audio ${v.audio_maks_mb} MB · foto ${v.foto_maks_mb} MB\n` +
       `🎵 .play: maks ${v.lagu_maks_menit} menit · galeri ${v.galeri_maks_item} item · timeout unduh ${v.unduh_timeout_menit} menit\n` +
       `🎬 Resolusi maks: YouTube ${v.tinggi_maks_youtube}p · Niconico ${v.tinggi_maks_niconico}p · platform lain ${v.tinggi_maks_platform_lain}p\n` +
-      `⏲️ Tunggu pilihan: dl/play/nndsearch/sauce ${v.tunggu_pilihan_dl_detik}/${v.tunggu_pilihan_play_detik}/${v.tunggu_pilihan_nndsearch_detik}/${v.tunggu_pilihan_sauce_detik} dtk · .sauce cooldown ${v.sauce_cooldown_menit} mnt · NND Shorts ≤ ${v.nnd_shorts_maks_detik} dtk\n` +
+      `⏲️ Tunggu pilihan: dl/play/nndsearch/sauce ${v.tunggu_pilihan_dl_detik}/${v.tunggu_pilihan_play_detik}/${v.tunggu_pilihan_nndsearch_detik}/${v.tunggu_pilihan_sauce_detik} dtk · audio .smix ${v.tunggu_audio_smix_detik} dtk · .sauce cooldown ${v.sauce_cooldown_menit} mnt · NND Shorts ≤ ${v.nnd_shorts_maks_detik} dtk\n` +
       `🚦 Antrean: ${v.proses_bersamaan_maks} bersamaan · ${v.antrean_maks} menunggu · jeda ${v.jeda_antar_tugas_detik} dtk · timeout tugas ${v.timeout_tugas_menit} mnt · ffmpeg ${v.timeout_ffmpeg_menit} mnt\n` +
       `💬 Jeda balas: ${v.jeda_balas_min_ms}-${v.jeda_balas_maks_ms} ms\n` +
       `💾 Penyimpanan: tmp ${v.tmp_maks_gb} GB · cache ${v.cache_umur_menit} mnt, ${v.cache_item_maks_mb} MB/item, sapu ${v.cache_sapu_detik} dtk · tmp ${v.tmp_umur_maks_menit} mnt\n` +

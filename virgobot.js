@@ -1010,6 +1010,7 @@ async function handle(sock, msg, isOwner) {
 
   // Balasan angka/pilihan untuk opsi unduhan, .sauce, .nndsearch dan .play (modul/unduh/kit.js). true = pesan sudah dipakai.
   if (modApi.unduh && await modApi.unduh.pending(ctx)) return
+  if (modApi.stiker && await modApi.stiker.pending(ctx)) return // balasan audio .smix / .smixd
 
   // Perintah fitur dari folder modul/<fitur>/index.js (stiker, konversi, unduh, grup, dll.). Dijalankan langsung dengan konteks lengkap;
   // galat dibiarkan naik ke pemanggil handle() seperti perintah inti.

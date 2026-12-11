@@ -86,7 +86,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
    4. Grup: **`.aktif`/`.nonaktif`** diproses sebelum cek grup aktif; grup belum aktif → berhenti. Lalu **`antilinkGuard`** (hapus link member biasa).
    5. **`modHooks`**: `onAny` semua modul (XP level), lalu `onText` (jawaban game: tebakkata, math, family100, suit, tebakangka). Dilewati bila pesan sedang menunggu balasan angka.
    6. **Balasan angka `gamePending`** (gender `.daftar`, bansos `.slot`, verifikasi `.jualorgan`) → `playerReply`.
-   7. **`modApi.unduh.pending(ctx)`**: balasan angka untuk `.dl`, `.sauce`, `.nndsearch`, `.play`.
+   7. **`modApi.unduh.pending(ctx)`**: balasan angka untuk `.dl`, `.sauce`, `.nndsearch`, `.play`. Lalu **`modApi.stiker.pending(ctx)`**: balasan audio untuk `.smix`/`.smixd`.
    8. **`DIRECT_CMDS`** → modul "direct" dijalankan dengan konteks lengkap (cek `GROUP_CMDS` bila hanya grup).
    9. **`.menu` / `.help`** (ada di `virgobot.js`).
    10. **`PLAYER_CMDS`** → `playerCommand` → `MOD_CMDS` (modul non-direct; galat ditangkap dan dibalas "❌ Terjadi kesalahan").
@@ -102,7 +102,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 - **Dua pintu ke inti:**
   - `api.*` (`modApi`): daftar kecil untuk modul ekonomi/game (`level`, `inves`, `fx`, `balap`, `gacha`, dll.): `userData/userLoad/userSave/userFind`, `playerSelf`, `judolGet/Ensure`, `rp`, `THIN`, `log/sleep/rand/num`, `wager`, `quiz`, `warnJudi`, `findPlayerTarget`, `parseAmount`, `pinjolSettle/Tail/Aktif`, `makeJsonStore`, `onUserSave/onUserDelete`, `getSock()`, `isShuttingDown()`, `DEAD_TEXT`, `NEED_DAFTAR`, `WALLET_MAX`, `OWNER_IDS`.
   - `api.core.*` (`modApi.core`): ratusan getter ke mesin inti, dipakai modul folder (stiker, unduh, dst.). Nilainya dibaca saat dipakai, jadi selalu terbaru.
-- **`expose`:** `level` → `api.level.levelUpText` (dipakai tebakangka/math/family100/tebakkata); `unduh` → `modApi.unduh.pending` (dipakai `handle()`).
+- **`expose`:** `level` → `api.level.levelUpText` (dipakai tebakangka/math/family100/tebakkata); `unduh` → `modApi.unduh.pending` dan `stiker` → `modApi.stiker.pending` (dipakai `handle()`).
 - **Menu:** tiap modul membawa teks menunya; bagian: `stiker efek audio unduh alat gambar carigambar akun ekonomi game hiburan grup pengaturan lainnya rahasia`. Kategori kosong disembunyikan; `menuOrder` kecil = lebih atas. Builder (`buildMenu*`, `MENU_ALIASES`) ada di `virgobot.js`.
 - **Shutdown:** `shutdown()` memanggil `flush()` tiap modul (game menyimpan/refund state).
 
@@ -110,7 +110,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 
 | Folder / file | Perintah | Menu | Catatan |
 |---|---|---|---|
-| `stiker/` | .s .sd .sa .sad .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps | stiker, pengaturan | direct; mesin: `_inti/stiker.js` |
+| `stiker/` | .s .sd .sa .sad .smix .smixd .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps .setsmix | stiker, pengaturan | direct; mesin: `_inti/stiker.js`; lihat catatan `.smix` di bawah tabel |
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin | audio, efek | direct; mesin: `_inti/stiker.js` |
 | `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `.del` (lihat catatan `.del` di bawah tabel); `kit.js` = balasan angka; `.dl` juga menerima link **video Pinterest** (lihat catatan Pinterest di bawah tabel) |
 | `gambar/` | .pin .pixiv .nsfw | carigambar, pengaturan | direct; mesin: `_inti/gambar.js`; `.pin <link>` mendukung pin gambar **dan video** |
@@ -152,6 +152,21 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 - **Alias aktif:** `.ytmp4`→`.yt` · `.lowres`→`.burikin` · `.tf`→`.transferwallet` · `.stiker`→`.s` · `.pinterest`→`.pin` · `.unduh`→`.dl`. Alias tidak muncul di `.menu`.
 - **Validasi saat start:** alias yang bentrok dengan perintah yang sudah terdaftar, atau yang menunjuk ke perintah yang tidak ada, dilewati dengan peringatan `⚠️ Alias ...`; jumlah alias sah tercetak sebagai `🔀 Alias perintah aktif: N`.
 - **Menambah alias:** tambah satu baris di `CMD_ALIASES`. Alias yang sudah didaftarkan langsung oleh modul (mis. `.profile/.profil`, `.balapkuda`) tidak perlu dipindah.
+
+### Catatan `.smix` / `.smixd`
+
+- **Alur:** kirim/balas gambar, video, atau GIF dengan `.smix`/`.smixd` → bot minta audio → pemakai yang sama **me-reply pesan bot** dengan voice note, file audio, atau dokumen audio. Balasan orang lain dan audio tanpa reply diabaikan. Satu pemakai satu `.smix` menunggu per chat; batas tunggu `tunggu_audio_smix_detik`. Pending hanya di memori (hilang saat restart).
+- **Durasi:** yang terpendek dari `.setlimitsa`, panjang video, dan panjang audio (dipotong dari detik awal, pengirim diberi tahu).
+- **Fps:** `.smix` otomatis seperti `.sa`; `.smixd` fokus-fps (`.setfps`) seperti `.sad`. Gambar diam sama untuk keduanya: 1 fps (4 fps bila di bawah 3 detik).
+- **`.setsmix timpa|hapus`** (owner, `config.json: smixMode`, bawaan `timpa`): `timpa` mencampur suara asli video dengan audio kiriman (`loudnorm` + `amix`, `makeMixOgg`); `hapus` hanya audio kiriman. Gambar dan video tanpa audio tidak terpengaruh.
+
+**Tes lapangan (di WhatsApp):**
+1. Mode `timpa`: video bersuara keras + voice note pelan, lalu sebaliknya; keduanya harus terdengar jelas dan tidak pecah. Ulangi mode `hapus`.
+2. Gambar diam (juga PNG transparan): stiker tampil dan audio terdengar sampai selesai; coba juga audio sangat pendek (±1 dtk) dan audio panjang.
+3. Video tanpa audio dan GIF di kedua mode.
+4. Audio lebih panjang, lalu lebih pendek, dari video.
+5. Di grup, orang lain me-reply pesan bot dengan audio: harus diabaikan, dan pemakai asli masih bisa membalas.
+6. Voice note, file audio (mp3/m4a), dan dokumen audio; juga biarkan sampai batas waktu habis.
 
 ### Catatan `.del`
 
@@ -299,6 +314,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 | Gejala / fitur | Cek di |
 |---|---|
+| `.smix`/`.smixd` tidak merespons audio | audio harus me-**reply** pesan bot, oleh pemakai yang sama, sebelum `tunggu_audio_smix_detik`; `pending` di `stiker/index.js`, dipanggil `handle()` |
 | `.s`, `.sa`, `.sbs`, `.smeme`, `.swm` | perintah: `stiker/index.js` · mesin: `_inti/stiker.js` (EXIF, encoder WebP, stiker suara, meme) |
 | Stiker animasi gagal/ukuran | `makeAnimatedWebp`, `webpMaxBytes`, `FINAL_MAX_BYTES` (stiker.js; konstanta di pengaturan `virgobot.js`) |
 | `.toimg/.togif/.tovid/.tomp3/.pudin/.burikin` | `konversi/index.js` + `_inti/stiker.js` (`webpToPng`, `animatedWebpToGif`, `makeOgg`, `pudinFilter`) |
@@ -388,21 +404,22 @@ Format `kunci = nilai` (hanya angka), `#`/`;` = catatan (boleh di akhir baris). 
 | penyimpanan | `tmp_maks_gb` | 2 | `BOT_DISK_LIMIT_GB` (juga dibaca `batas-ram.ps1`) |
 | penyimpanan | `cache_umur_menit` · `cache_item_maks_mb` · `cache_sapu_detik` · `tmp_umur_maks_menit` | 60 · 500 · 60 · 30 | `CACHE_TTL_MS` · `CACHE_MAX_ITEM_BYTES` · `CACHE_SWEEP_EVERY_MS` · `TMP_MAX_AGE_MS` |
 | media | `stiker_maks_detik` · `stiker_sd_maks_detik` · `pudin_maks_detik` · `burikin_maks_detik` | 6 · 6 · 300 · 300 | `S_MAX_SECONDS` · `SD_MAX_SECONDS` · `PUDIN_MAX_SECONDS` · `BURIKIN_MAX_SECONDS` |
+| media | `tunggu_audio_smix_detik` | 60 | batas tunggu audio `.smix`/`.smixd` (dibaca `stiker/index.js`) |
 | peluncur | `ram_maks_gb` · `cpu_maks_persen` | 4 · 33 | dibaca **hanya** oleh `batas-ram.ps1` (job object Windows) |
 
 - **Alur:** `virgobot.js` (paling atas, sebelum konstanta lain) → `baca-pengaturan.js` → objek `BATAS`; konstanta lama (`MAX_VIDEO_MB`, dst.) tetap ada dengan nama sama, hanya nilainya sekarang berasal dari `BATAS`. `_inti/unduh.js` membaca `core.PENGATURAN.v` (getter `PENGATURAN` di `intiCore`); modul fitur membaca `core.PENGATURAN`/`core.PENGATURAN_DEFS` (dipakai `.info`).
-- **Validasi:** tiap kunci punya rentang (lihat `DEFS` di `baca-pengaturan.js` dan komentar di file ini). Bukan angka / bukan bulat / di luar rentang / kunci hilang → **nilai bawaan + peringatan `⚠️ pengaturan.ini ...` di terminal**, bot tidak mati. Kunci tak dikenal (salah ketik) dan kunci ganda juga diperingatkan. Saat start tercetak `⚙️ pengaturan.ini dimuat: 33 nilai, diubah dari bawaan: ...` (atau `(semua nilai = bawaan)`). File hilang dan contoh tidak ada → semua bawaan.
+- **Validasi:** tiap kunci punya rentang (lihat `DEFS` di `baca-pengaturan.js` dan komentar di file ini). Bukan angka / bukan bulat / di luar rentang / kunci hilang → **nilai bawaan + peringatan `⚠️ pengaturan.ini ...` di terminal**, bot tidak mati. Kunci tak dikenal (salah ketik) dan kunci ganda juga diperingatkan. Saat start tercetak `⚙️ pengaturan.ini dimuat: 34 nilai, diubah dari bawaan: ...` (atau `(semua nilai = bawaan)`). File hilang dan contoh tidak ada → semua bawaan.
 - **Kunci baru setelah update:** file pengguna **tidak diubah otomatis**. Kalau `pengaturan.contoh.ini` punya kunci yang belum ada di `pengaturan.ini`, bot menulis satu peringatan `⚠️ pengaturan.ini tidak memuat kunci ...` dan memakai nilai bawaan untuk kunci itu; salin barisnya dari contoh bila ingin mengubahnya.
 - **Tiga file harus sama:** nilai bawaan di `DEFS` (`baca-pengaturan.js`) harus identik dengan yang tertulis di `pengaturan.contoh.ini`; menambah batas baru = tambah baris di `DEFS`, di `pengaturan.contoh.ini`, lalu pakai `BATAS.<kunci>` di tempat batas itu dipakai (dan tampilkan di `.info`/`.ping` bila perlu).
 - **`tmp_maks_gb`:** kalau kuncinya tidak sah/tidak ada, env `BOT_DISK_LIMIT_GB` (lama) masih dipakai sebagai cadangan.
 - **`ram_maks_gb`/`cpu_maks_persen`:** hanya berlaku bila bot dijalankan lewat `batas-ram.ps1` (`start.bat`). `node virgobot.js` langsung = tidak ada batas RAM/CPU. `.ping` dan `.info` menampilkan nilai aktif dari `pengaturan.ini` (`.info` merinci semua batas + daftar yang diubah dari bawaan).
-- **Tidak dipindah ke sini (sengaja):** `.setlimitsa`, `.setfps`, `.settingslot`, dll. (disimpan di `config.json` lewat perintah WhatsApp); batas game/ekonomi (cooldown slot, taruhan, dst.); batas ukuran stiker 990 KB (batas WhatsApp sendiri); satu pengguna = satu tugas aktif (`activeUsers`).
+- **Tidak dipindah ke sini (sengaja):** `.setlimitsa`, `.setfps`, `.setsmix`, `.settingslot`, dll. (disimpan di `config.json` lewat perintah WhatsApp); batas game/ekonomi (cooldown slot, taruhan, dst.); batas ukuran stiker 990 KB (batas WhatsApp sendiri); satu pengguna = satu tugas aktif (`activeUsers`).
 
 ### 6.1 Env dan `config.json`
 
 **Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (cadangan saja; yang utama `tmp_maks_gb` di `pengaturan.ini`), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB` (keduanya diisi `batas-ram.ps1` dari `pengaturan.ini`), `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES` (jalur `cookies.txt`; **tanpa ini bot mengabaikan cookies.txt**), `SA_KEEP`, `SA_SIDECAR`.
 
-**`config.json`** (default di `loadConf()`): `groups` (grup aktif), `blacklist`, `privateBot`, `pack`/`author`, `nsfwPixiv`, `limitSa`, `fps`, `slotMode` (`off` = adaptif, `on`, `gacor`, `rtp`; dibaca `slotModeOf`), `slotRtp` (0-321, dipakai saat mode `rtp`, default 95; >= 320,6 = semua spin menang), `slotNormal` (turunan: `true` untuk semua mode selain `off`, disinkronkan otomatis). Diatur lewat `.settingslot`. Ditambah oleh perintah keamanan: `antiLink` (daftar grup) dan `antiTelepon` (true/false). Dibaca lewat `loadConf()`, ditulis lewat `saveConf()`.
+**`config.json`** (default di `loadConf()`): `groups` (grup aktif), `blacklist`, `privateBot`, `pack`/`author`, `nsfwPixiv`, `limitSa`, `fps`, `smixMode` (`timpa`/`hapus`), `slotMode` (`off` = adaptif, `on`, `gacor`, `rtp`; dibaca `slotModeOf`), `slotRtp` (0-321, dipakai saat mode `rtp`, default 95; >= 320,6 = semua spin menang), `slotNormal` (turunan: `true` untuk semua mode selain `off`, disinkronkan otomatis). Diatur lewat `.settingslot`. Ditambah oleh perintah keamanan: `antiLink` (daftar grup) dan `antiTelepon` (true/false). Dibaca lewat `loadConf()`, ditulis lewat `saveConf()`.
 
 ---
 

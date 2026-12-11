@@ -1,4 +1,4 @@
-// modul/stiker/index.js — Stiker: .s .sd .sbs* .sc* .sa/.sad .smeme/.smemed .swm dan pengaturannya (.setpack .setlimitsa .setfps)
+// modul/stiker/index.js — Stiker: .s .sd .sbs* .sc* .sa/.sad .smix/.smixd .smeme/.smemed .swm dan pengaturannya (.setpack .setlimitsa .setfps .setsmix)
 // Dipindahkan dari virgobot.js tanpa perubahan perilaku. Modul ini dimuat otomatis oleh loader (folder modul/).
 // "direct": perintah dijalankan langsung dengan konteks lengkap (sock, msg, m, jid, isGroup, isOwner, realOwner, from, text, first, arg, cmd,
 // send, reply, react, submit, cutNotice) dan galatnya ditangani sama seperti perintah inti. Fungsi/variabel inti diambil lewat api.core.
@@ -29,7 +29,7 @@ module.exports = (api) => {
     const { LIMIT_SA_MAX, LIMIT_SA_MIN, loadConf, log, saveConf } = core
     if (!isOwner) return reply('❌ Khusus owner.')
     const c = loadConf()
-    if (!arg) return reply(`⏱️ Batas durasi stiker suara saat ini: *${c.limitSa} dtk*\nGunakan: *.setlimitsa <${LIMIT_SA_MIN}-${LIMIT_SA_MAX}>*\n\nBerlaku untuk .sa .sad .sbsa .sbsad .sca .scad. Video yang lebih panjang dipotong dari detik awal.`)
+    if (!arg) return reply(`⏱️ Batas durasi stiker suara saat ini: *${c.limitSa} dtk*\nGunakan: *.setlimitsa <${LIMIT_SA_MIN}-${LIMIT_SA_MAX}>*\n\nBerlaku untuk .sa .sad .sbsa .sbsad .sca .scad .smix .smixd. Video yang lebih panjang dipotong dari detik awal.`)
     if (!/^\d+$/.test(arg)) return reply(`❌ Nilai harus angka bulat ${LIMIT_SA_MIN}-${LIMIT_SA_MAX} (detik). Contoh: .setlimitsa 15`)
     const v = Number(arg)
     if (v < LIMIT_SA_MIN || v > LIMIT_SA_MAX) return reply(`❌ Di luar batas. Isi angka ${LIMIT_SA_MIN}-${LIMIT_SA_MAX} (detik).`)
@@ -45,14 +45,14 @@ module.exports = (api) => {
     const { FPS_MAX, FPS_MIN, loadConf, log, saveConf } = core
     if (!isOwner) return reply('❌ Khusus owner.')
     const c = loadConf()
-    if (!arg) return reply(`🎞️ FPS stiker saat ini: *${c.fps}*\nGunakan: *.setfps <${FPS_MIN}-${FPS_MAX}>*\n\nBerlaku untuk .sad .sd .sbsad .sbsd .scad .scd .smemed. FPS tidak diturunkan otomatis; kalau tidak muat di 990 KB, resolusi dan kualitas yang turun, dan jika masih tidak muat, stiker gagal dengan alasan.`)
+    if (!arg) return reply(`🎞️ FPS stiker saat ini: *${c.fps}*\nGunakan: *.setfps <${FPS_MIN}-${FPS_MAX}>*\n\nBerlaku untuk .sad .sd .sbsad .sbsd .scad .scd .smemed .smixd. FPS tidak diturunkan otomatis; kalau tidak muat di 990 KB, resolusi dan kualitas yang turun, dan jika masih tidak muat, stiker gagal dengan alasan.`)
     if (!/^\d+$/.test(arg)) return reply(`❌ Nilai harus angka bulat ${FPS_MIN}-${FPS_MAX}. Contoh: .setfps 15`)
     const v = Number(arg)
     if (v < FPS_MIN || v > FPS_MAX) return reply(`❌ Di luar batas. Isi angka ${FPS_MIN}-${FPS_MAX}.`)
     c.fps = v
     saveConf(c)
     log(`⚙️ .setfps ${v} oleh ${from}`)
-    return reply(`✅ FPS stiker: *${v}*\nBerlaku untuk .sad .sd .sbsad .sbsd .scad .scd.`)
+    return reply(`✅ FPS stiker: *${v}*\nBerlaku untuk .sad .sd .sbsad .sbsd .scad .scd .smemed .smixd.`)
   }
 
   // .sa
@@ -789,7 +789,161 @@ module.exports = (api) => {
     })
   }
 
+  // ===== .smix / .smixd: gambar/video/GIF + audio kiriman = stiker bersuara =====
+  // Dua langkah: perintah disimpan sebagai entri pending, lalu pemakai yang sama membalas pesan bot dengan audio.
+  const smixPending = new Map() // `chat|pengirim|idPesanBot` -> { d, found, meta, key, timer }
+  const smixAsking = new Set() // `chat|pengirim` yang pesan petunjuknya sedang dikirim
+
+  const smixMode = () => (core.loadConf().smixMode === 'hapus' ? 'hapus' : 'timpa')
+
+  const isAudioDoc = (d) => !!d && (String(d.mimetype || '').toLowerCase().startsWith('audio/') ||
+    /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|amr|wma)$/i.test(d.fileName || ''))
+
+  // Mode timpa: suara asli video + audio kiriman. Keduanya disamakan kenyaringannya dulu (loudnorm), baru dicampur
+  // dengan amix; alimiter mencegah pecah saat dua suara dijumlahkan.
+  async function makeMixOgg(videoF, audioF, output, duration) {
+    const rata = 'aresample=async=1:first_pts=0,loudnorm=I=-19:TP=-2:LRA=11,aresample=48000,apad'
+    await core.execFileP('ffmpeg', [
+      '-y', '-i', videoF, '-i', audioF,
+      '-filter_complex', `[0:a:0]${rata}[a0];[1:a:0]${rata}[a1];[a0][a1]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false[a]`,
+      '-map', '[a]', '-ac', '1', '-ar', '48000',
+      '-c:a', 'libopus', '-b:a', '32k', '-t', duration.toFixed(2), '-f', 'ogg', output,
+    ])
+  }
+
+  // .smix .smixd (langkah 1)
+  async function cmd_smix(mctx) {
+    const { arg, cmd, from, jid, m, msg, reply, sock } = mctx
+    const { PACK_USAGE, PENGATURAN, log, parsePackArg, resolveMedia } = core
+    const meta = parsePackArg(arg)
+    if (!meta) return reply(PACK_USAGE)
+    const found = resolveMedia(msg, m)
+    if (!found) return reply(`Kirim gambar/video/GIF dengan caption *${cmd}*, atau balas gambar/video/GIF dengan *${cmd}*.\nSetelah itu bot meminta audionya.`)
+    const base = `${jid}|${from}`
+    if (smixAsking.has(base) || [...smixPending.keys()].some((k) => k.startsWith(`${base}|`))) {
+      return reply('❌ Masih ada .smix yang menunggu audio. Balas dulu pesan bot itu dengan audio.')
+    }
+    smixAsking.add(base)
+    try {
+      const detik = PENGATURAN.v.tunggu_audio_smix_detik
+      const sent = await reply(`🎧 Reply pesan ini dengan audio (voice note, file audio, atau dokumen audio). Batas waktu ${detik} detik.`)
+      const key = `${base}|${sent.key.id}`
+      const entry = { d: cmd === '.smixd', found, meta, key: sent.key }
+      entry.timer = setTimeout(async () => {
+        if (smixPending.get(key) !== entry) return
+        smixPending.delete(key)
+        try { await sock.sendMessage(jid, { text: 'dibatalkan karena tidak ada balasan', edit: entry.key }) }
+        catch (e) { log(`⚠️ Edit pesan .smix gagal: ${e.message}`) }
+      }, detik * 1000)
+      smixPending.set(key, entry)
+      log(`🎚️ ${cmd} menunggu audio dari ${from}`)
+    } finally { smixAsking.delete(base) }
+  }
+
+  // Dipanggil handle() untuk setiap pesan. true = pesan ini balasan audio milik .smix dan sudah dipakai.
+  async function pending(mctx) {
+    if (!smixPending.size) return false
+    const { cmd, from, jid, m, reply, sock } = mctx
+    const { MAX_QUEUE, activeUsers, log, queue } = core
+    const audio = m.audioMessage || (isAudioDoc(m.documentMessage) ? m.documentMessage : null)
+    if (!audio || cmd.startsWith('.')) return false
+    // Balasan audio membawa contextInfo di audioMessage/documentMessage, bukan di extendedTextMessage
+    const key = `${jid}|${from}|${audio.contextInfo?.stanzaId || ''}`
+    const entry = smixPending.get(key)
+    if (!entry) return false // bukan balasan, atau dari orang lain
+    if (activeUsers.has(from) || queue.length >= MAX_QUEUE) {
+      await reply('⏳ Permintaan sebelumnya masih diproses, balas lagi dengan audio sebentar lagi.')
+      return true
+    }
+    clearTimeout(entry.timer)
+    smixPending.delete(key)
+    try { await sock.sendMessage(jid, { text: '✅ Audio diterima, diproses.', edit: entry.key }) }
+    catch (e) { log(`⚠️ Edit pesan .smix gagal: ${e.message}`) }
+    await runSmix(mctx, entry)
+    return true
+  }
+
+  // .smix .smixd (langkah 2): mctx.msg = pesan audio
+  async function runSmix(mctx, entry) {
+    const { from, jid, msg, react, reply, sock, submit } = mctx
+    const { FINAL_MAX_BYTES, SA_KEEP, buildSoundSticker, cleanTmp, execFileP, hasAudioStream, loadConf, log, makeAnimatedWebp, makeOgg, makeSadWebp, makeVF, mimeExt, probeDuration, probeFps, relaySound, secs, uid } = core
+    const { d, found, meta } = entry
+    const tag = d ? '.smixd' : '.smix'
+    return submit(async () => {
+      const tAll = Date.now()
+      const prefix = `smix_${uid()}`
+      const inF = `tmp/${prefix}_in.${found.isVideo ? 'mp4' : mimeExt(found.mime)}`
+      const auF = `tmp/${prefix}_audio`; const oggF = `tmp/${prefix}.ogg`; const webpF = `tmp/${prefix}.webp`
+      log(`🎚️ ${tag} untuk ${from}`)
+      try {
+        const opts = { reuploadRequest: sock.updateMediaMessage }
+        fs.writeFileSync(inF, await downloadMediaMessage(found.target, 'buffer', {}, opts))
+        fs.writeFileSync(auF, await downloadMediaMessage(msg, 'buffer', {}, opts))
+        if (!(await hasAudioStream(auF))) throw new Error('file itu tidak berisi audio yang bisa dibaca')
+        const audioDur = await probeDuration(auF)
+        if (audioDur < 0.5) throw new Error('audio terlalu pendek atau durasinya tidak terbaca')
+        const videoDur = found.isVideo ? await probeDuration(inF) : 0
+        if (found.isVideo && videoDur < 0.5) throw new Error('durasi video tidak terbaca')
+        const limit = loadConf().limitSa
+        const duration = Math.min(limit, audioDur, found.isVideo ? videoDur : Infinity)
+        if (Math.round(Math.max(audioDur, videoDur)) > Math.round(duration)) {
+          const asal = [found.isVideo ? `video ${Math.round(videoDur)} dtk` : '', `audio ${Math.round(audioDur)} dtk`].filter(Boolean).join(', ')
+          await reply(`✂️ Hasil dipotong jadi ${Math.round(duration)} dtk (${asal}, batas bot ${limit} dtk).`).catch(() => {})
+        }
+        const campur = found.isVideo && smixMode() === 'timpa' && await hasAudioStream(inF)
+        if (campur) await makeMixOgg(inF, auF, oggF, duration)
+        else await makeOgg(auF, oggF, duration)
+        const oggDur = await probeDuration(oggF)
+        const seconds = Math.max(1, Math.round(oggDur))
+        log(`ℹ️ ${found.isVideo ? `Video ${videoDur.toFixed(1)} dtk` : 'Gambar'}, audio ${audioDur.toFixed(1)} dtk, hasil ${oggDur.toFixed(1)} dtk${campur ? ' (dicampur suara asli)' : ''}`)
+        if (found.isVideo) {
+          const srcFps = await probeFps(inF)
+          if (d) await makeSadWebp(inF, webpF, duration, srcFps, makeVF, true)
+          else await makeAnimatedWebp(inF, webpF, duration, srcFps)
+        } else {
+          // Gambar diam: di-loop jadi video ber-fps sangat rendah (fps tinggi hanya menggandakan frame yang sama).
+          // Di bawah 3 detik dipakai 4 fps supaya hasilnya tetap lebih dari satu frame (WebP animasi).
+          const fps = duration < 3 ? 4 : 1
+          const midF = `tmp/${prefix}_mid.mov`
+          await execFileP('ffmpeg', [
+            '-y', '-loop', '1', '-framerate', String(fps), '-i', inF, '-t', duration.toFixed(2),
+            '-vf', "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease",
+            '-c:v', 'qtrle', '-pix_fmt', 'argb', midF,
+          ])
+          await makeAnimatedWebp(midF, webpF, duration, fps)
+        }
+        const content = await buildSoundSticker(sock, webpF, oggF, seconds, d ? FINAL_MAX_BYTES : 0, meta.pack, meta.author)
+        await relaySound(sock, jid, content)
+        log(`✅ ${tag} terkirim, total ${secs(tAll)} dtk`)
+      } catch (e) {
+        log(`❌ ${tag} gagal: ${e.message.split('\n')[0]}`)
+        await reply(`❌ Gagal ${tag}: ` + e.message.split('\n')[0]).catch(() => {})
+      } finally {
+        if (SA_KEEP) log(`📁 tmp/${prefix}*`) ; else cleanTmp(prefix)
+        await react('')
+      }
+    })
+  }
+
+  // .setsmix
+  async function cmd_setsmix(mctx) {
+    const { arg, from, isOwner, reply } = mctx
+    const { loadConf, log, saveConf } = core
+    if (!isOwner) return reply('❌ Khusus owner.')
+    const v = arg.toLowerCase()
+    if (!v) return reply(`🎚️ Suara asli video pada .smix saat ini: *${smixMode()}*\nGunakan: *.setsmix <timpa|hapus>*\n\n*timpa* = suara asli dicampur dengan audio kiriman\n*hapus* = suara asli dibuang\nTidak berpengaruh untuk gambar.`)
+    if (v !== 'timpa' && v !== 'hapus') return reply('❌ Pilihan: *timpa* atau *hapus*. Contoh: .setsmix hapus')
+    const c = loadConf()
+    c.smixMode = v
+    saveConf(c)
+    log(`⚙️ .setsmix ${v} oleh ${from}`)
+    return reply(v === 'timpa' ? '✅ .smix: suara asli video *dicampur* dengan audio kiriman.' : '✅ .smix: suara asli video *dibuang*, hanya audio kiriman.')
+  }
+
   const HANDLERS = {
+    '.smix': cmd_smix,
+    '.smixd': cmd_smix,
+    '.setsmix': cmd_setsmix,
     '.setpack': cmd_setpack,
     '.setauthor': cmd_setpack,
     '.setlimitsa': cmd_setlimitsa,
@@ -820,6 +974,8 @@ module.exports = (api) => {
 ▸ *.sd* — animasi ${cf.fps} fps (6 dtk)
 ▸ *.sa* — stiker bersuara (${cf.limitSa} dtk)
 ▸ *.sad* — bersuara, ${cf.fps} fps (${cf.limitSa} dtk)
+▸ *.smix* / *.smixd* — gambar/video/GIF + audiomu, biasa / ${cf.fps} fps (${cf.limitSa} dtk)
+   Kirim perintahnya, lalu reply pesan bot dengan audio.
 
 _1:1 melar_
 ▸ *.sbs* / *.sbsd* — tanpa suara / ${cf.fps} fps (6 dtk)
@@ -839,10 +995,12 @@ _Meme & nama pack_
       pengaturan: `▸ *.setpack <nama>* — nama pack bawaan (owner)
 ▸ *.setauthor <nama>* — author bawaan (owner)
 ▸ *.setlimitsa <1-30>* — durasi maksimal stiker bersuara, detik (owner)
-▸ *.setfps <1-20>* — fps untuk .sd .sad .sbsd .sbsad .scd .scad .smemed (owner)`,
+▸ *.setfps <1-20>* — fps untuk .sd .sad .sbsd .sbsad .scd .scad .smemed .smixd (owner)
+▸ *.setsmix <timpa|hapus>* — suara asli video pada .smix: dicampur / dibuang (owner)`,
     },
     direct: true,
     cmds: Object.keys(HANDLERS),
     run: (mctx) => HANDLERS[mctx.cmd](mctx),
+    expose: { pending }, // dipakai virgobot.js untuk balasan audio .smix / .smixd
   }
 }
