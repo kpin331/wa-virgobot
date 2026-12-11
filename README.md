@@ -157,12 +157,14 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 
 ### Catatan `.smix` / `.smixd`
 
-- **Alur:** kirim/balas gambar, video, atau GIF dengan `.smix`/`.smixd` → bot minta audio → pemakai yang sama **me-reply pesan bot** dengan voice note, file audio, atau dokumen audio. Balasan orang lain dan audio tanpa reply diabaikan. Satu pemakai satu `.smix` menunggu per chat; batas tunggu `tunggu_audio_smix_detik`. Pending hanya di memori (hilang saat restart).
-- **Durasi:** yang terpendek dari `.setlimitsa`, panjang video, dan panjang audio (dipotong dari detik awal, pengirim diberi tahu).
-- **Fps:** `.smix` otomatis seperti `.sa`; `.smixd` fokus-fps (`.setfps`) seperti `.sad`. Gambar diam sama untuk keduanya: 1 fps (4 fps bila di bawah 3 detik).
+- **Alur:** kirim/balas gambar, video, GIF, atau **stiker** (termasuk stiker bersuara) dengan `.smix`/`.smixd` → bot minta audio → pemakai yang sama **me-reply pesan bot** dengan voice note, file audio, atau dokumen audio. Audio reply dipakai sebagai audio baru; pada mode `timpa` audio asli stiker/video ikut dicampur, pada mode `hapus` hanya audio reply. Balasan orang lain dan audio tanpa reply diabaikan. Satu pemakai satu `.smix` menunggu per chat; batas tunggu `tunggu_audio_smix_detik`. Pending hanya di memori (hilang saat restart).
+- **Stiker sebagai sumber:** balas stiker (statis, animasi, atau dokumen `.webp`) dengan `.smix`/`.smixd`. Pengambilan stiker memakai `findStickerSource`/`loadSticker` yang sama dengan `.smeme`/`.smemed` (termasuk `incomingStickers`/`sentCache`), WebP animasi dibaca lewat `animatedWebpToGif(..., { alpha: true })` lalu di-encode ulang seperti biasa. Stiker statis di-loop seperti gambar (1 fps, 4 fps bila di bawah 3 detik) agar tetap punya durasi.
+- **Stiker bersuara:** balas stiker yang sudah punya audio → bot **tetap meminta reply audio**. Mode `timpa` (bawaan): audio asli stiker diunduh dari `audioMessage` lalu **dicampur** dengan audio reply lewat `makeMixOgg` (`loudnorm` + `amix`, sama seperti video). Mode `hapus`: hanya audio reply (`makeOgg`). Bila audio asli stiker tidak terbaca, bot memberi peringatan di log dan memakai audio reply saja.
+- **Durasi:** yang terpendek dari `.setlimitsa`, panjang sumber bergerak (video/stiker animasi), dan panjang audio reply (dipotong dari detik awal, pengirim diberi tahu). Stiker diam mengikuti panjang audio reply.
+- **Fps:** `.smix` otomatis seperti `.sa`; `.smixd` fokus-fps (`.setfps`) seperti `.sad`. Gambar diam dan stiker statis sama untuk keduanya: 1 fps (4 fps bila di bawah 3 detik).
 - **Pack khusus:** seperti perintah stiker lain — `.smix Lucu|Budi`, `.smixd Lucu|Budi`. Tanpa `|`, dipakai pack/author dari `.setpack`/`.setauthor`.
 - **Mode sekali pakai:** `.smix timpa` / `.smix hapus` (dan `.smixd ...`) menimpa bawaan untuk satu permintaan; boleh digabung dengan pack di urutan mana pun: `.smix timpa Lucu|Budi` atau `.smix Lucu|Budi timpa`. Mode hanya dikenali bila berdiri sendiri, jadi pack bernama `timpa`/`hapus` tetap bisa lewat `.smix hapus|Budi`.
-- **`.setsmix timpa|hapus`** (owner, `config.json: smixMode`, bawaan `timpa`): `timpa` mencampur suara asli video dengan audio kiriman (`loudnorm` + `amix`, `makeMixOgg`); `hapus` hanya audio kiriman. Gambar dan video tanpa audio tidak terpengaruh.
+- **`.setsmix timpa|hapus`** (owner, `config.json: smixMode`, bawaan `timpa`): `timpa` mencampur suara asli video atau audio asli stiker dengan audio kiriman (`loudnorm` + `amix`, `makeMixOgg`); `hapus` hanya audio kiriman. Gambar dan stiker tanpa audio tidak terpengaruh.
 
 **Tes lapangan (di WhatsApp):**
 1. Mode `timpa`: video bersuara keras + voice note pelan, lalu sebaliknya; keduanya harus terdengar jelas dan tidak pecah. Ulangi mode `hapus` (`.setsmix hapus` atau sekali pakai `.smix hapus`).
@@ -171,6 +173,11 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 4. Audio lebih panjang, lalu lebih pendek, dari video.
 5. Di grup, orang lain me-reply pesan bot dengan audio: harus diabaikan, dan pemakai asli masih bisa membalas.
 6. Voice note, file audio (mp3/m4a), dan dokumen audio; juga biarkan sampai batas waktu habis.
+7. Balas stiker diam/animasi dengan `.smix`, lalu reply audio: animasi stiker harus dipertahankan (transparansi tetap), dan audio baru terdengar.
+8. Balas stiker bersuara (mis. hasil `.sa`/`.smixd`) dengan `.smix` dan `.smixd`: bot harus **tetap meminta reply audio**. Dengan mode `timpa` (bawaan), audio asli stiker **dan** audio baru harus terdengar bercampur; dengan `.smix hapus` / `.setsmix hapus`, hanya audio baru yang terdengar. Fps `.smixd` mengikuti `.setfps`.
+9. Mode `timpa` pada stiker bersuara: coba audio asli keras + audio reply pelan, lalu sebaliknya. Keduanya harus terdengar jelas dan tidak pecah, sama seperti `timpa` pada video. Ulangi dengan `.setlimitsa` lebih pendek: hasil campuran harus terpotong sesuai batas.
+10. Balas dokumen `.webp` (stiker yang dikirim sebagai berkas) dengan `.smix`: stiker diam/animasi terbaca, lalu minta audio.
+11. Stiker Lottie: ditolak dengan pesan jelas.
 
 ### Catatan `.smeme` (balas stiker)
 
@@ -347,7 +354,8 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 | Gejala / fitur | Cek di |
 |---|---|
-| `.smix`/`.smixd` tidak merespons audio | audio harus me-**reply** pesan bot, oleh pemakai yang sama, sebelum `tunggu_audio_smix_detik`; `pending` di `stiker/index.js`, dipanggil `handle()` |
+| `.smix`/`.smixd` tidak merespons audio | audio harus me-**reply** pesan bot, oleh pemakai yang sama, sebelum `tunggu_audio_smix_detik`; `pending` di `stiker/index.js`, dipanggil `handle()`. Termasuk untuk stiker bersuara (audionya diganti) |
+| Sumber stiker `.smix`/`.smixd` | `findStickerSource`/`loadSticker` di `_inti/stiker.js`; `cmd_smix`/`runSmix` di `stiker/index.js`; animasi lewat `animatedWebpToGif`; audio reply lewat `makeOgg`/`buildSoundSticker` |
 | `.s`, `.sa`, `.sbs`, `.smeme`, `.swm` | perintah: `stiker/index.js` · mesin: `_inti/stiker.js` (EXIF, encoder WebP, stiker suara, meme) |
 | `.smeme` dari reply stiker gagal (`Must call Image.initLib()` / `animasi tidak dipakai`) | `cmd_smeme` di `stiker/index.js` + `webpToPng`/`animatedWebpToGif` di `_inti/stiker.js`; lihat "Catatan `.smeme`" di §3. Pastikan `ffmpeg` ada di PATH |
 | Stiker animasi gagal/ukuran | `makeAnimatedWebp`, `webpMaxBytes`, `FINAL_MAX_BYTES` (stiker.js; konstanta di pengaturan `virgobot.js`) |

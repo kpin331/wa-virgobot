@@ -868,23 +868,41 @@ module.exports = (api) => {
   // .smix .smixd (langkah 1)
   async function cmd_smix(mctx) {
     const { arg, cmd, from, jid, m, msg, reply, sock } = mctx
-    const { PACK_USAGE, PENGATURAN, log, parsePackArg, resolveMedia } = core
+    const { PACK_USAGE, PENGATURAN, findStickerSource, loadSticker, log, parsePackArg, resolveMedia } = core
     const { mode, packArg } = parseSmixArg(arg)
     const meta = parsePackArg(packArg)
     if (!meta) return reply(PACK_USAGE)
-    const found = resolveMedia(msg, m)
-    if (!found) return reply(`Kirim gambar/video/GIF dengan caption *${cmd}*, atau balas gambar/video/GIF dengan *${cmd}*.\nSetelah itu bot meminta audionya.`)
+    // Sumber bisa stiker (termasuk dokumen .webp), sama seperti .smeme; media biasa tetap lewat resolveMedia.
+    const src = findStickerSource(msg, m)
+    if (src?.lottie) return reply('❌ Stiker Lottie belum bisa dipakai .smix.')
+    const found = src ? null : resolveMedia(msg, m)
+    if (!src && !found) {
+      return reply(`Kirim gambar/video/GIF dengan caption *${cmd}*, balas gambar/video/GIF dengan *${cmd}*, atau balas stiker dengan *${cmd}*.\nSetelah itu bot meminta audionya.`)
+    }
     const base = `${jid}|${from}`
     if (smixAsking.has(base) || [...smixPending.keys()].some((k) => k.startsWith(`${base}|`))) {
       return reply('❌ Masih ada .smix yang menunggu audio. Balas dulu pesan bot itu dengan audio.')
     }
+    // Baca stiker sekali di sini (validasi + simpan buffer), lalu tetap minta audio.
+    // Mode timpa mencampur audio asli stiker (bila ada) dengan audio reply; mode hapus hanya audio reply.
+    let sticker = null
+    if (src) {
+      try {
+        const { buf, audioMsg } = await loadSticker(sock, src)
+        sticker = { buf, audioMsg }
+      } catch (e) {
+        log(`❌ ${cmd} baca stiker gagal: ${e.message.split('\n')[0]}`)
+        return reply(`❌ Gagal membaca stiker: ${e.message.split('\n')[0]}`)
+      }
+    }
     smixAsking.add(base)
     try {
       const detik = PENGATURAN.v.tunggu_audio_smix_detik
-      const modeTxt = found.isVideo ? ` Mode suara video: *${mode}*.` : ''
-      const sent = await reply(`🎧 Reply pesan ini dengan audio (voice note, file audio, atau dokumen audio).${modeTxt} Batas waktu ${detik} detik.`)
+      const modeTxt = found?.isVideo ? ` Mode suara video: *${mode}*.` : (sticker?.audioMsg ? ` Mode suara asli stiker: *${mode}*.` : '')
+      const srcTxt = src ? 'Stiker diterima. ' : ''
+      const sent = await reply(`🎧 ${srcTxt}Reply pesan ini dengan audio (voice note, file audio, atau dokumen audio).${modeTxt} Batas waktu ${detik} detik.`)
       const key = `${base}|${sent.key.id}`
-      const entry = { d: cmd === '.smixd', found, meta, mode, key: sent.key }
+      const entry = { d: cmd === '.smixd', found, src, buf: sticker?.buf, audioMsg: sticker?.audioMsg, meta, mode, key: sent.key }
       entry.timer = setTimeout(async () => {
         if (smixPending.get(key) !== entry) return
         smixPending.delete(key)
@@ -919,55 +937,109 @@ module.exports = (api) => {
     return true
   }
 
-  // .smix .smixd (langkah 2): mctx.msg = pesan audio
+  // .smix .smixd (langkah 2): sumber media/stiker + audio pengganti dari pesan reply.
   async function runSmix(mctx, entry) {
     const { from, jid, msg, react, reply, sock, submit } = mctx
-    const { FINAL_MAX_BYTES, SA_KEEP, buildSoundSticker, cleanTmp, execFileP, hasAudioStream, loadConf, log, makeAnimatedWebp, makeOgg, makeSadWebp, makeVF, mimeExt, probeDuration, probeFps, relaySound, secs, uid } = core
-    const { d, found, meta, mode } = entry
+    const { FINAL_MAX_BYTES, SA_KEEP, animatedWebpToGif, buildSoundSticker, cleanTmp, execFileP, hasAudioStream, isAnimatedWebp, loadConf, loadSticker, log, makeAnimatedWebp, makeOgg, makeSadWebp, makeVF, mimeExt, probeDuration, probeFps, relaySound, secs, uid, webpToPng } = core
+    const { d, found, src, buf: srcBuf, audioMsg: srcAudioMsg, meta, mode } = entry
     const tag = d ? '.smixd' : '.smix'
     return submit(async () => {
       const tAll = Date.now()
       const prefix = `smix_${uid()}`
-      const inF = `tmp/${prefix}_in.${found.isVideo ? 'mp4' : mimeExt(found.mime)}`
       const auF = `tmp/${prefix}_audio`; const oggF = `tmp/${prefix}.ogg`; const webpF = `tmp/${prefix}.webp`
-      log(`🎚️ ${tag} untuk ${from}`)
+      log(`🎚️ ${tag} untuk ${from}${src ? ' dari stiker' : ''}`)
       try {
         const opts = { reuploadRequest: sock.updateMediaMessage }
-        fs.writeFileSync(inF, await downloadMediaMessage(found.target, 'buffer', {}, opts))
+        let visualF = '' // berkas yang dibaca ffmpeg
+        let sourceDur = 0 // durasi gerak sumber (video/stiker animasi); 0 = diam
+        let sourceIsVideo = false
+        let stickerAnimated = false
+        let srcAudio = null
+
+        if (src) {
+          const loaded = srcBuf ? { buf: srcBuf, audioMsg: srcAudioMsg } : await loadSticker(sock, src)
+          const srcWebp = `tmp/${prefix}_src.webp`
+          fs.writeFileSync(srcWebp, loaded.buf)
+          srcAudio = loaded.audioMsg || null
+          if (isAnimatedWebp(loaded.buf)) {
+            stickerAnimated = true
+            // ffmpeg tidak bisa membaca WebP animasi langsung; frame dibaca sendiri (sama seperti .smeme/.smemed).
+            const dec = `tmp/${prefix}_dec.mov`
+            await animatedWebpToGif(loaded.buf, dec, prefix, { alpha: true, maxMs: loadConf().limitSa * 1000, minMs: 0 })
+            visualF = dec
+            sourceDur = await probeDuration(dec)
+            if (!(sourceDur > 0.05)) throw new Error('durasi stiker tidak terbaca')
+          } else {
+            visualF = `tmp/${prefix}_still.png`
+            await webpToPng(srcWebp, visualF)
+          }
+        } else {
+          const inF = `tmp/${prefix}_in.${found.isVideo ? 'mp4' : mimeExt(found.mime)}`
+          fs.writeFileSync(inF, await downloadMediaMessage(found.target, 'buffer', {}, opts))
+          visualF = inF
+          sourceIsVideo = !!found.isVideo
+          if (sourceIsVideo) {
+            sourceDur = await probeDuration(inF)
+            if (sourceDur < 0.5) throw new Error('durasi video tidak terbaca')
+          }
+        }
+
+        // Audio dari pesan reply selalu dipakai. Audio lama stiker hanya ikut dicampur pada mode timpa.
         fs.writeFileSync(auF, await downloadMediaMessage(msg, 'buffer', {}, opts))
         if (!(await hasAudioStream(auF))) throw new Error('file itu tidak berisi audio yang bisa dibaca')
         const audioDur = await probeDuration(auF)
         if (audioDur < 0.5) throw new Error('audio terlalu pendek atau durasinya tidak terbaca')
-        const videoDur = found.isVideo ? await probeDuration(inF) : 0
-        if (found.isVideo && videoDur < 0.5) throw new Error('durasi video tidak terbaca')
+
         const limit = loadConf().limitSa
-        const duration = Math.min(limit, audioDur, found.isVideo ? videoDur : Infinity)
-        if (Math.round(Math.max(audioDur, videoDur)) > Math.round(duration)) {
-          const asal = [found.isVideo ? `video ${Math.round(videoDur)} dtk` : '', `audio ${Math.round(audioDur)} dtk`].filter(Boolean).join(', ')
+        const duration = Math.min(limit, audioDur, sourceDur > 0 ? sourceDur : Infinity)
+        if (!(duration > 0.1)) throw new Error('durasi hasil tidak terbaca')
+
+        if (Math.round(Math.max(audioDur, sourceDur)) > Math.round(duration)) {
+          const asal = [sourceDur > 0 ? `${src ? 'stiker' : 'video'} ${Math.round(sourceDur)} dtk` : '', `audio ${Math.round(audioDur)} dtk`].filter(Boolean).join(', ')
           await reply(`✂️ Hasil dipotong jadi ${Math.round(duration)} dtk (${asal}, batas bot ${limit} dtk).`).catch(() => {})
         }
-        const campur = found.isVideo && mode === 'timpa' && await hasAudioStream(inF)
-        if (campur) await makeMixOgg(inF, auF, oggF, duration)
-        else await makeOgg(auF, oggF, duration)
-        const oggDur = await probeDuration(oggF)
-        const seconds = Math.max(1, Math.round(oggDur))
-        log(`ℹ️ ${found.isVideo ? `Video ${videoDur.toFixed(1)} dtk` : 'Gambar'}, audio ${audioDur.toFixed(1)} dtk, hasil ${oggDur.toFixed(1)} dtk${campur ? ' (dicampur suara asli)' : ''}`)
-        if (found.isVideo) {
-          const srcFps = await probeFps(inF)
-          if (d) await makeSadWebp(inF, webpF, duration, srcFps, makeVF, true)
-          else await makeAnimatedWebp(inF, webpF, duration, srcFps)
+
+        if (sourceIsVideo || (src && stickerAnimated)) {
+          const srcFps = await probeFps(visualF)
+          if (d) await makeSadWebp(visualF, webpF, duration, srcFps, makeVF, true)
+          else await makeAnimatedWebp(visualF, webpF, duration, srcFps)
+          log(`ℹ️ ${sourceIsVideo ? 'Video' : 'Stiker animasi'} ${sourceDur.toFixed(1)} dtk${audioDur > 0 ? `, audio ${audioDur.toFixed(1)} dtk` : ''}, hasil ${duration.toFixed(1)} dtk`)
         } else {
-          // Gambar diam: di-loop jadi video ber-fps sangat rendah (fps tinggi hanya menggandakan frame yang sama).
+          // Diam (gambar atau stiker statis): di-loop jadi video ber-fps sangat rendah.
           // Di bawah 3 detik dipakai 4 fps supaya hasilnya tetap lebih dari satu frame (WebP animasi).
           const fps = duration < 3 ? 4 : 1
           const midF = `tmp/${prefix}_mid.mov`
           await execFileP('ffmpeg', [
-            '-y', '-loop', '1', '-framerate', String(fps), '-i', inF, '-t', duration.toFixed(2),
+            '-y', '-loop', '1', '-framerate', String(fps), '-i', visualF, '-t', duration.toFixed(2),
             '-vf', "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease",
             '-c:v', 'qtrle', '-pix_fmt', 'argb', midF,
           ])
           await makeAnimatedWebp(midF, webpF, duration, fps)
+          log(`ℹ️ ${src ? 'Stiker diam' : 'Gambar'}${audioDur > 0 ? `, audio ${audioDur.toFixed(1)} dtk` : ''}, hasil ${duration.toFixed(1)} dtk`)
         }
+
+        // Mode timpa: campur suara asli video ATAU audio asli stiker dengan audio reply.
+        let asliF = null
+        if (mode === 'timpa') {
+          if (sourceIsVideo) {
+            if (await hasAudioStream(visualF)) asliF = visualF
+          } else if (src && srcAudio) {
+            const origF = `tmp/${prefix}_orig_audio`
+            try {
+              fs.writeFileSync(origF, await downloadMediaMessage({ key: src.key, message: { audioMessage: srcAudio } }, 'buffer', {}, opts))
+              if (await hasAudioStream(origF)) asliF = origF
+              else log(`⚠️ ${tag}: audio asli stiker tidak punya stream audio`)
+            } catch (e) {
+              log(`⚠️ ${tag}: audio asli stiker gagal diambil (${e.message.split('\n')[0]})`)
+            }
+          }
+        }
+        const campur = !!asliF
+        if (campur) await makeMixOgg(asliF, auF, oggF, duration)
+        else await makeOgg(auF, oggF, duration)
+        const oggDur = await probeDuration(oggF)
+        const seconds = Math.max(1, Math.round(oggDur))
+        log(`ℹ️ ${sourceIsVideo ? 'Video' : src ? 'Stiker' : 'Gambar'}${sourceDur > 0 ? ` ${sourceDur.toFixed(1)} dtk` : ''}, audio ${audioDur.toFixed(1)} dtk, hasil ${oggDur.toFixed(1)} dtk${campur ? ' (dicampur suara asli)' : ''}`)
         const content = await buildSoundSticker(sock, webpF, oggF, seconds, d ? FINAL_MAX_BYTES : 0, meta.pack, meta.author)
         await relaySound(sock, jid, content)
         log(`✅ ${tag} terkirim, total ${secs(tAll)} dtk`)
@@ -987,13 +1059,13 @@ module.exports = (api) => {
     const { loadConf, log, saveConf } = core
     if (!isOwner) return reply('❌ Khusus owner.')
     const v = arg.toLowerCase()
-    if (!v) return reply(`🎚️ Suara asli video pada .smix saat ini: *${smixMode()}*\nGunakan: *.setsmix <timpa|hapus>*\n\n*timpa* = suara asli dicampur dengan audio kiriman\n*hapus* = suara asli dibuang\nSekali pakai tanpa mengubah bawaan: *.smix timpa* atau *.smix hapus*.\nTidak berpengaruh untuk gambar.`)
+    if (!v) return reply(`🎚️ Suara asli video/stiker pada .smix saat ini: *${smixMode()}*\nGunakan: *.setsmix <timpa|hapus>*\n\n*timpa* = suara asli dicampur dengan audio kiriman\n*hapus* = suara asli dibuang\nSekali pakai tanpa mengubah bawaan: *.smix timpa* atau *.smix hapus*.\nHanya berpengaruh bila video/stiker punya suara asli.`)
     if (v !== 'timpa' && v !== 'hapus') return reply('❌ Pilihan: *timpa* atau *hapus*. Contoh: .setsmix hapus')
     const c = loadConf()
     c.smixMode = v
     saveConf(c)
     log(`⚙️ .setsmix ${v} oleh ${from}`)
-    return reply(v === 'timpa' ? '✅ .smix: suara asli video *dicampur* dengan audio kiriman.' : '✅ .smix: suara asli video *dibuang*, hanya audio kiriman.')
+    return reply(v === 'timpa' ? '✅ .smix: suara asli video/stiker *dicampur* dengan audio kiriman.' : '✅ .smix: suara asli video/stiker *dibuang*, hanya audio kiriman.')
   }
 
   const HANDLERS = {
@@ -1030,8 +1102,9 @@ module.exports = (api) => {
 ▸ *.sd* — animasi ${cf.fps} fps (6 dtk)
 ▸ *.sa* — stiker bersuara (${cf.limitSa} dtk)
 ▸ *.sad* — bersuara, ${cf.fps} fps (${cf.limitSa} dtk)
-▸ *.smix* / *.smixd* — gambar/video/GIF + audiomu, biasa / ${cf.fps} fps (${cf.limitSa} dtk)
-   Kirim perintahnya, lalu reply pesan bot dengan audio.
+▸ *.smix* / *.smixd* — gambar/video/GIF/stiker + audio, biasa / ${cf.fps} fps (${cf.limitSa} dtk)
+   Kirim/balas sumbernya, lalu reply pesan bot dengan audio.
+   Stiker bersuara: timpa = audio asli + audio reply, hapus = audio reply saja.
    Mode sekali pakai: *.smix timpa* / *.smix hapus*
    Pack khusus: *.smix timpa Lucu|Budi* atau *.smix Lucu|Budi timpa*
 
@@ -1054,7 +1127,7 @@ _Meme & nama pack_
 ▸ *.setauthor <nama>* — author bawaan (owner)
 ▸ *.setlimitsa <1-30>* — durasi maksimal stiker bersuara, detik (owner)
 ▸ *.setfps <1-20>* — fps untuk .sd .sad .sbsd .sbsad .scd .scad .smemed .smixd (owner)
-▸ *.setsmix <timpa|hapus>* — suara asli video pada .smix: dicampur / dibuang (owner)`,
+▸ *.setsmix <timpa|hapus>* — suara asli video/stiker pada .smix: dicampur / dibuang (owner)`,
     },
     direct: true,
     cmds: Object.keys(HANDLERS),
