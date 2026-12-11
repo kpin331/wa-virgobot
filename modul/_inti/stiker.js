@@ -160,12 +160,55 @@ function isAnimatedWebp(buf) {
     buf.slice(12, 16).toString() === 'VP8X' && (buf[20] & 0x02) !== 0
 }
 
-// WebP -> PNG. Stiker statis: ffmpeg. Stiker animasi: coba ffmpeg, kalau gagal ambil frame pertama via node-webpmux.
+// node-webpmux 3.x: getFrameData() wajib didahului Image.initLib() (sekali saja)
+let webpmuxLibReady = null
+function initWebpmuxLib() {
+  if (!webpmuxLibReady) {
+    webpmuxLibReady = Promise.resolve(typeof webpmux.Image.initLib === 'function' ? webpmux.Image.initLib() : null)
+      .catch((e) => { webpmuxLibReady = null; throw e })
+  }
+  return webpmuxLibReady
+}
+
+// Frame pertama WebP animasi -> PNG tanpa ffmpeg-baca-animasi dan tanpa pustaka wasm (memakai parseAnimatedWebp)
+async function animatedWebpFirstFramePng(buf, output) {
+  const { width, height, frames } = parseAnimatedWebp(buf)
+  const f = frames[0]
+  const frameF = `${output}.f0.webp`
+  const rawF = `${output}.f0.rgba`
+  try {
+    fs.writeFileSync(frameF, f.file)
+    const { stdout } = await execFileP(
+      'ffmpeg', ['-v', 'error', '-i', frameF, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+      { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
+    )
+    if (stdout.length !== f.w * f.h * 4) throw new Error('frame stiker rusak')
+    const canvas = Buffer.alloc(width * height * 4)
+    drawFrame(canvas, width, height, f, stdout)
+    fs.writeFileSync(rawF, canvas)
+    await execFileP('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-i', rawF, '-frames:v', '1', output])
+  } finally {
+    fs.rmSync(frameF, { force: true })
+    fs.rmSync(rawF, { force: true })
+  }
+}
+
+// WebP -> PNG. Stiker statis: ffmpeg. Stiker animasi (ffmpeg tidak bisa membacanya): frame pertama lewat pembaca sendiri,
+// cadangan terakhir node-webpmux (dengan initLib).
 async function webpToPng(input, output) {
   try {
     await execFileP('ffmpeg', ['-y', '-i', input, '-frames:v', '1', output])
     if (fs.existsSync(output) && fs.statSync(output).size > 0) return
   } catch {}
+  let firstErr = null
+  try {
+    const buf = fs.readFileSync(input)
+    if (isAnimatedWebp(buf)) {
+      await animatedWebpFirstFramePng(buf, output)
+      if (fs.existsSync(output) && fs.statSync(output).size > 0) return
+    }
+  } catch (e) { firstErr = e; log(`⚠️ webpToPng: baca frame sendiri gagal (${String(e.message).split('\n')[0]}), coba node-webpmux`) }
+  await initWebpmuxLib()
   const img = new webpmux.Image()
   await img.load(input)
   const firstF = `${output}.first.webp`
@@ -256,7 +299,9 @@ function flattenWhite(canvas) {
 }
 
 // WebP animasi -> MP4 (WhatsApp menampilkan "GIF" sebagai MP4 yang berulang)
-// opts.alpha = true: keluaran .mov yang tetap transparan (dipakai .smemed)
+// opts.alpha = true: keluaran .mov yang tetap transparan (dipakai .smemed dan .smeme)
+// Hemat RAM: bila animasi tidak perlu diulang (total >= minMs), frame langsung dialirkan ke ffmpeg satu per satu.
+// Hanya animasi pendek yang perlu diulang (< minMs) yang disimpan di memori, dan itu kecil.
 async function animatedWebpToGif(buf, output, prefix, opts = {}) {
   const FPS = 20
   const MAX_MS = opts.maxMs ?? 15000
@@ -265,31 +310,18 @@ async function animatedWebpToGif(buf, output, prefix, opts = {}) {
   const { width, height, frames } = parseAnimatedWebp(buf)
   if (width > 1024 || height > 1024) throw new Error('ukuran stiker terlalu besar')
 
-  const frameF = `tmp/${prefix}_frame.webp`
-  const canvas = Buffer.alloc(width * height * 4)
-  const shots = []
+  // Frame yang dipakai: berhenti begitu total durasi mencapai MAX_MS
+  const used = []
   let totalMs = 0
   for (const f of frames) {
     if (totalMs >= MAX_MS) break
-    fs.writeFileSync(frameF, f.file)
-    const { stdout } = await execFileP(
-      'ffmpeg', ['-v', 'error', '-i', frameF, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
-      { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 },
-    )
-    if (stdout.length !== f.w * f.h * 4) throw new Error('frame stiker rusak')
-    drawFrame(canvas, width, height, f, stdout)
+    used.push(f)
     totalMs += f.delay
-    shots.push({ rgb: alpha ? Buffer.from(canvas) : flattenWhite(canvas), end: totalMs })
-    if (f.dispose) {
-      for (let row = f.y; row < Math.min(height, f.y + f.h); row++) {
-        canvas.fill(0, (row * width + f.x) * 4, (row * width + Math.min(width, f.x + f.w)) * 4)
-      }
-    }
   }
-
   // Stiker yang sangat pendek diulang supaya GIF minimal sekitar 2 detik
   const loops = Math.max(1, Math.ceil(MIN_MS / totalMs))
   const count = Math.max(1, Math.round((Math.min(totalMs, MAX_MS) * FPS) / 1000))
+  const stream = loops === 1
 
   const ff = spawn('ffmpeg', [
     '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', alpha ? 'rgba' : 'rgb24', '-s', `${width}x${height}`, '-r', String(FPS), '-i', 'pipe:0',
@@ -307,15 +339,54 @@ async function animatedWebpToGif(buf, output, prefix, opts = {}) {
     ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(errText.trim().split('\n')[0] || `ffmpeg gagal (${code})`))))
   })
   done.catch(() => {})
-  for (let l = 0; l < loops && ff.exitCode === null; l++) {
-    let i = 0
-    for (let n = 0; n < count && ff.exitCode === null; n++) {
-      const t = (n * 1000) / FPS
-      while (i < shots.length - 1 && t >= shots[i].end) i++
-      if (!ff.stdin.write(shots[i].rgb)) {
-        await Promise.race([new Promise((r) => ff.stdin.once('drain', r)), done])
+  const put = async (rgb) => {
+    if (ff.exitCode !== null) return
+    if (!ff.stdin.write(rgb)) await Promise.race([new Promise((r) => ff.stdin.once('drain', r)), done])
+  }
+
+  const frameF = `tmp/${prefix}_frame.webp`
+  const canvas = Buffer.alloc(width * height * 4)
+  const shots = [] // hanya dipakai bila animasi harus diulang
+  let nextN = 0; let endMs = 0
+  try {
+    for (let k = 0; k < used.length; k++) {
+      const f = used[k]
+      fs.writeFileSync(frameF, f.file)
+      const { stdout } = await execFileP(
+        'ffmpeg', ['-v', 'error', '-i', frameF, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+        { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 },
+      )
+      if (stdout.length !== f.w * f.h * 4) throw new Error('frame stiker rusak')
+      drawFrame(canvas, width, height, f, stdout)
+      endMs += f.delay
+      const rgb = alpha ? Buffer.from(canvas) : flattenWhite(canvas)
+      if (stream) {
+        // Frame ini dipakai untuk semua waktu keluaran sebelum frame berikutnya mulai (frame terakhir: sisanya)
+        const last = k === used.length - 1
+        while (nextN < count && (last || (nextN * 1000) / FPS < endMs)) { await put(rgb); nextN++ }
+      } else {
+        shots.push({ rgb, end: endMs })
+      }
+      if (f.dispose) {
+        for (let row = f.y; row < Math.min(height, f.y + f.h); row++) {
+          canvas.fill(0, (row * width + f.x) * 4, (row * width + Math.min(width, f.x + f.w)) * 4)
+        }
       }
     }
+    if (!stream) {
+      for (let l = 0; l < loops && ff.exitCode === null; l++) {
+        let i = 0
+        for (let n = 0; n < count && ff.exitCode === null; n++) {
+          const t = (n * 1000) / FPS
+          while (i < shots.length - 1 && t >= shots[i].end) i++
+          await put(shots[i].rgb)
+        }
+      }
+    }
+  } catch (e) {
+    ff.stdin.destroy()
+    ff.kill('SIGKILL')
+    throw e
   }
   ff.stdin.end()
   await done
@@ -481,14 +552,30 @@ async function compressSticker(input, output, duration, srcFps, opts = {}) {
 
   const tries = new Map() // indeks tahap -> { bytes, file }
   const fileOf = (i) => `${output}.t${i}.webp`
-  const cleanup = () => { for (const r of tries.values()) fs.rmSync(r.file, { force: true }) }
+  const proxyF = `${output}.proxy.mov`
+  let src = input // sumber yang dibaca tiap percobaan (berganti ke salinan 512 px bila sumber berat)
+  const cleanup = () => { for (const r of tries.values()) fs.rmSync(r.file, { force: true }); fs.rmSync(proxyF, { force: true }) }
+  // Tiap percobaan tahap harus men-decode ulang sumber. Untuk sumber berat (video besar/noise) decode itulah yang
+  // memakan waktu (bukan encode WebP-nya), jadi setelah percobaan pertama lambat dan gagal, buat salinan 512 px
+  // sekali saja (lossless, transparansi terjaga) dan baca itu untuk percobaan berikutnya.
+  const makeProxy = async () => {
+    const pfps = Math.max(...ladder.map((st) => st.fps))
+    if (duration * pfps * 512 * 512 * 4 > 250e6) return // jaga ruang disk tmp
+    const t0 = Date.now()
+    try {
+      await execFileP('ffmpeg', ['-y', '-v', 'error', '-i', input, '-t', duration.toFixed(2), '-vf', `fps=${pfps},${vfMaker(512)}`, '-c:v', 'qtrle', '-pix_fmt', 'argb', '-an', proxyF],
+        { timeout: cmdTimeout(FFMPEG_TIMEOUT_MS), killSignal: 'SIGKILL' })
+      src = proxyF
+      log(`⚡ Sumber berat: salinan 512 px dibuat ${secs(t0)} detik, tahap berikutnya lebih cepat`)
+    } catch (e) { fs.rmSync(proxyF, { force: true }); log(`⚠️ Salinan sumber dilewati: ${String(e.message).split('\n')[0]}`) }
+  }
   const run = async (i) => {
     if (tries.has(i)) return tries.get(i)
     const st = ladder[i]
     const t0 = Date.now()
     const file = fileOf(i)
-    const bytes = await encodeStage(input, file, duration, st, vfMaker)
-    const r = { bytes, file, ok: bytes <= maxBytes }
+    const bytes = await encodeStage(src, file, duration, st, vfMaker)
+    const r = { bytes, file, ok: bytes <= maxBytes, ms: Date.now() - t0 }
     tries.set(i, r)
     log(`⏱️ ${stageDesc(st)}: ${secs(t0)} detik, ${(bytes / 1000).toFixed(0)} KB (batas ${(maxBytes / 1000).toFixed(0)} KB)${r.ok ? '' : ' → terlalu besar'}`)
     return r
@@ -499,6 +586,7 @@ async function compressSticker(input, output, duration, srcFps, opts = {}) {
     const first = await run(0)
     if (first.ok) best = 0
     else {
+      if (first.ms > 2500) await makeProxy()
       const lastIdx = ladder.length - 1
       const last = await run(lastIdx)
       if (!last.ok) {
@@ -601,13 +689,30 @@ async function buildSoundSticker(sock, webpF, oggF, seconds, maxBytes = 0, packN
   return buildSoundStickerCustom(sock, webpF, oggBuf, seconds, packName || conf.pack, authorName || conf.author, maxBytes)
 }
 
+// EXIF stiker = header TIFF + JSON. Header-nya tidak selalu persis 22 byte (stiker yang dibaca balik dari WhatsApp bisa
+// bergeser/berpadding, mis. karakter tak terlihat sebelum "{"), jadi JSON dicari lewat "{"..."}" bukan offset tetap.
+function parseStickerExif(exif) {
+  const txt = Buffer.from(exif).toString('utf8')
+  const a = txt.indexOf('{'); const b = txt.lastIndexOf('}')
+  if (a < 0) return null
+  let err = null
+  if (b > a) {
+    try { return JSON.parse(txt.slice(a, b + 1)) } catch (e) { err = e }
+  }
+  // JSON rusak/terpotong: ambil sound-sha256 langsung bila masih terbaca
+  const sha = txt.match(/"sound-sha256"\s*:\s*"([^"]+)"/)
+  if (sha) return { 'sound-sha256': sha[1] }
+  if (err) throw err
+  return null
+}
+
 async function readSoundSha(webpF) {
   try {
     const img = new webpmux.Image()
     await img.load(webpF)
-    if (img.exif && img.exif.length > 22) {
-      const parsed = JSON.parse(img.exif.slice(22).toString('utf8'))
-      return parsed['sound-sha256'] || null
+    if (img.exif && img.exif.length > 0) {
+      const parsed = parseStickerExif(img.exif)
+      if (parsed) return parsed['sound-sha256'] || null
     }
   } catch (e) { log(`⚠️ Baca EXIF suara gagal: ${e.message}`) }
   return null
@@ -763,7 +868,9 @@ async function renderMemeStillWebp(inF, outF, prefix, topT, botT) {
 async function burnMemeVideo(inF, midF, prefix, topT, botT, duration) {
   const info = await probeVideoInfo(inF)
   if (!info.width || !info.height) throw new Error('ukuran video tidak terbaca')
-  const { W, H } = memeFit(info)
+  // libx264 + yuv420p menolak sisi ganjil (mis. 1620x1080 -> 512x341), jadi dibulatkan ke bawah ke genap
+  const fit = memeFit(info)
+  const W = Math.max(2, fit.W - (fit.W % 2)); const H = Math.max(2, fit.H - (fit.H % 2))
   const { size, filters } = await buildMemeOverlay(prefix, topT, botT, W, H)
   const vf = [`scale=${W}:${H}:flags=lanczos`, 'format=rgba', ...filters].join(',')
   await execFileP('ffmpeg', [

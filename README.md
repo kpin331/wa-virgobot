@@ -172,6 +172,23 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 5. Di grup, orang lain me-reply pesan bot dengan audio: harus diabaikan, dan pemakai asli masih bisa membalas.
 6. Voice note, file audio (mp3/m4a), dan dokumen audio; juga biarkan sampai batas waktu habis.
 
+### Catatan `.smeme` (balas stiker)
+
+- **Stiker animasi/bersuara (mis. hasil `.smixd`)**: ffmpeg **tidak bisa** membaca WebP animasi langsung (galat `image data not found`). Karena itu `cmd_smeme` memakai `animatedWebpToGif(..., { alpha: true })` (pembaca frame sendiri di `_inti/stiker.js`, sama seperti `.smemed`/`.togif`), lalu `burnMemeAlpha` (teks meme, transparansi terjaga) dan `makeAnimatedWebp`. Durasi animasi mengikuti `.setlimitsa` (bukan lagi tanpa batas); audio stiker diteruskan apa adanya lewat `relayExistingSound`. Kunci cache diganti ke `stiker-suara-v2` (hasil lama tidak dipakai).
+- **`webpToPng`** (dipakai `.smeme` stiker tanpa suara, `.toimg`, dan cadangan stiker bersuara): urutan ffmpeg → frame pertama lewat pembaca sendiri (`animatedWebpFirstFramePng`, tanpa pustaka wasm) → cadangan terakhir `node-webpmux`, yang di v3.x **wajib** didahului `Image.initLib()` (kini dipanggil lewat `initWebpmuxLib`; sebelumnya galat `Must call Image.initLib() before using getFrameData`).
+- **Video/GIF dengan rasio ganjil** (mis. 3:2, 1620×1080 → 512×341): `burnMemeVideo` membulatkan sisi ke bawah ke genap sebelum encode H.264, karena `libx264 -pix_fmt yuv420p` menolak sisi ganjil (galat `height not divisible by 2`). Berlaku juga untuk `.smemed` pada video.
+- **Stiker animasi tanpa suara** kini juga tetap bergerak (jalur yang sama dengan stiker bersuara, tanpa `relayExistingSound`; durasi maks. `S_MAX_SECONDS`, kunci cache `stiker-anim-v1`). Stiker statis tetap jadi meme diam.
+- Bila animasi gagal total, stiker tetap dikirim sebagai meme diam dari frame pertama dan bot membalas peringatan `⚠️ Animasi stiker gagal diproses...`; log `⚠️ .smeme suara|animasi: animasi tidak dipakai (...)`.
+- Bila stiker punya `sound-sha256` di EXIF tetapi audionya tidak bisa diambil, `.smeme` (seperti `.smemed`) berhenti dengan pesan *"audio stiker ini tidak terbaca. Kirim ulang stikernya"*, tidak lagi diam-diam membuang suara.
+
+### Catatan EXIF stiker, kompresi, dan RAM
+
+- **Parser EXIF** (`parseStickerExif` di `_inti/stiker.js`, dipakai `readSoundSha` oleh `.smeme`, `.smemed`, `.swm`): JSON dicari lewat `{`...`}`, bukan offset tetap 22 byte. EXIF stiker yang dibaca balik (mis. stiker kiriman bot sendiri) bisa punya karakter tak terlihat/padding sehingga dulu muncul `Baca EXIF suara gagal: Unexpected token ''`. Bila JSON rusak, `sound-sha256` diselamatkan lewat regex; EXIF tanpa JSON (mis. kamera) dianggap "tanpa suara" tanpa log galat.
+- **`compressSticker`**: tiap percobaan tahap men-decode ulang sumber. Bila percobaan pertama gagal (terlalu besar) dan memakan > 2,5 dtk, dibuat salinan sementara 512 px (qtrle, transparan, `*.proxy.mov`, dihapus otomatis) dan tahap berikutnya membacanya. Log: `⚡ Sumber berat: salinan 512 px dibuat ...`. Hasil/tahap terpilih sama; video noise 6 dtk: 43,7 dtk → 17,1 dtk. Dilewati bila perkiraan salinan > 250 MB.
+- **`animatedWebpToGif`**: bila animasi tidak perlu diulang (total >= `minMs`), frame dialirkan langsung ke ffmpeg satu per satu, jadi RAM tidak lagi membesar sebanding panjang stiker (12 dtk: 290 MB → 130 MB). Hanya animasi pendek yang diulang yang disimpan di memori. Keluaran identik frame-per-frame dengan versi lama.
+- **`.swm` pada dokumen `.webp`** (balas atau caption): WebP animasi dipertahankan apa adanya (hanya EXIF diganti); WebP statis dinormalkan ke 512x512. Berkas bukan WebP atau > 990 KB ditolak dengan pesan jelas.
+
+
 ### Catatan `.del`
 
 - Balas pesan lalu `.del`. **Owner** dan **admin grup** bisa menghapus pesan apa pun di grup itu (pesan bot, atau pesan orang lain; untuk pesan orang lain **bot harus admin grup**, kalau bukan bot membalas penjelasan). Tidak ada perlindungan khusus: pesan owner dan pesan `.del` sebelumnya juga bisa dihapus.
@@ -332,6 +349,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 |---|---|
 | `.smix`/`.smixd` tidak merespons audio | audio harus me-**reply** pesan bot, oleh pemakai yang sama, sebelum `tunggu_audio_smix_detik`; `pending` di `stiker/index.js`, dipanggil `handle()` |
 | `.s`, `.sa`, `.sbs`, `.smeme`, `.swm` | perintah: `stiker/index.js` · mesin: `_inti/stiker.js` (EXIF, encoder WebP, stiker suara, meme) |
+| `.smeme` dari reply stiker gagal (`Must call Image.initLib()` / `animasi tidak dipakai`) | `cmd_smeme` di `stiker/index.js` + `webpToPng`/`animatedWebpToGif` di `_inti/stiker.js`; lihat "Catatan `.smeme`" di §3. Pastikan `ffmpeg` ada di PATH |
 | Stiker animasi gagal/ukuran | `makeAnimatedWebp`, `webpMaxBytes`, `FINAL_MAX_BYTES` (stiker.js; konstanta di pengaturan `virgobot.js`) |
 | `.toimg/.togif/.tovid/.tomp3/.pudin/.burikin` | `konversi/index.js` + `_inti/stiker.js` (`webpToPng`, `animatedWebpToGif`, `makeOgg`, `pudinFilter`) |
 | Unduhan `.dl .ig .yt .tt .fb .x .nnd` | `unduh/index.js` + `_inti/unduh.js` (`downloadVideo`, `tryGalleryFallback`, `ytdlpWhy`); yt-dlp/gallery-dl harus ada di PATH |

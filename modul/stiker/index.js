@@ -5,7 +5,6 @@
 const { downloadMediaMessage, prepareWAMessageMedia } = require('@whiskeysockets/baileys')
 const fs = require('fs')
 const pino = require('pino')
-const webpmux = require('node-webpmux')
 
 module.exports = (api) => {
   const core = api.core
@@ -62,7 +61,7 @@ module.exports = (api) => {
     const meta = parsePackArg(arg)
     if (!meta) return reply(PACK_USAGE)
     const found = resolveMedia(msg, m)
-    if (!found) return reply('Kirim gambar/video/dokumen gambar dengan caption *.s*, atau balas gambar/video/dokumen gambar dengan *.s*')
+    if (!found) return reply('Kirim video bersuara dengan caption *.sa*, atau balas video bersuara dengan *.sa*')
     return submit(async () => {
       const tAll = Date.now()
       const prefix = `sa_${uid()}`
@@ -450,10 +449,10 @@ module.exports = (api) => {
   // .smeme
   async function cmd_smeme(mctx) {
     const { arg, from, jid, m, msg, react, reply, send, sock, submit } = mctx
-    const { MEME_FONT, S_MAX_SECONDS, addExif, bufSha, burnMemeVideo, cachedProduce, cleanTmp, execFileP, incomingStickers, isAnimatedWebp, log, makeAnimatedWebp, memeFailWhy, mimeExt, parsePackArg, probeDuration, probeFps, readSoundSha, relayExistingSound, renderMemeStillWebp, resolveMedia, sentCache, splitMemeArg, uid, webpMaxBytes, webpToPng } = core
+    const { MEME_FONT, S_MAX_SECONDS, addExif, animatedWebpToGif, bufSha, burnMemeAlpha, burnMemeVideo, cachedProduce, cleanTmp, incomingStickers, isAnimatedWebp, loadConf, log, makeAnimatedWebp, memeFailWhy, mimeExt, parsePackArg, probeDuration, probeFps, readSoundSha, relayExistingSound, renderMemeStillWebp, resolveMedia, sentCache, splitMemeArg, uid, webpMaxBytes, webpToPng } = core
     const { topT, botT, packPart } = splitMemeArg(arg)
     if (!topT && !botT) {
-      return reply('Gunakan: *.smeme <teks atas>|<teks bawah>*\nContoh: .smeme kamu lagi apa|aku lagi mikirin kamu\n\nBisa pada gambar, video, GIF, atau dengan membalas stiker.\nVideo dan GIF jadi stiker tanpa suara (maks. 6 dtk).\nBalas stiker bersuara supaya suaranya tetap ada.\nPack khusus: *.smeme atas|bawah :: Pack|Author*\nTanpa tanda | berarti teks hanya di atas.')
+      return reply('Gunakan: *.smeme <teks atas>|<teks bawah>*\nContoh: .smeme kamu lagi apa|aku lagi mikirin kamu\n\nBisa pada gambar, video, GIF, atau dengan membalas stiker.\nVideo dan GIF jadi stiker tanpa suara (maks. 6 dtk).\nBalas stiker animasi supaya meme-nya tetap bergerak; stiker bersuara tetap ada suaranya.\nPack khusus: *.smeme atas|bawah :: Pack|Author*\nTanpa tanda | berarti teks hanya di atas.')
     }
     if (packPart && !packPart.includes('|')) return reply('Pack khusus .smeme: *.smeme atas|bawah :: Nama|Author*\nKedua sisi wajib diisi.')
     const meta = parsePackArg(packPart)
@@ -492,34 +491,49 @@ module.exports = (api) => {
           })
           const srcWebp = `tmp/${prefix}_src.webp`
           fs.writeFileSync(srcWebp, webpBuf)
-          if (audioMsg) {
+          const animated = isAnimatedWebp(webpBuf)
+          if (audioMsg || animated) {
+            // Stiker bersuara ATAU stiker animasi tanpa suara: animasinya dipertahankan (hanya jadi diam bila gagal diproses)
             const soundSha = await readSoundSha(srcWebp)
-            await cachedProduce('.smeme', ['stiker-suara', bufSha(webpBuf), topT, botT, S_MAX_SECONDS, webpMaxBytes()], outF, async () => {
-            let keptMotion = false
-            if (isAnimatedWebp(webpBuf)) {
-              const decoded = `tmp/${prefix}_dec.mp4`
-              const burned = `tmp/${prefix}_mid.mp4`
-              try {
-                await execFileP('ffmpeg', ['-y', '-i', srcWebp, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-an', decoded])
-                const d = await probeDuration(decoded)
-                if (d >= 0.2 && fs.existsSync(decoded) && fs.statSync(decoded).size > 0) {
-                  const srcFps = await probeFps(decoded)
-                  await burnMemeVideo(decoded, burned, prefix, topT, botT, d)
-                  await makeAnimatedWebp(burned, outF, d, srcFps)
-                  keptMotion = true
+            if (!audioMsg && soundSha) throw new Error('audio stiker ini tidak terbaca. Kirim ulang stikernya, lalu coba lagi')
+            const maxSec = audioMsg ? loadConf().limitSa : S_MAX_SECONDS
+            let fellBack = false
+            await cachedProduce('.smeme', [audioMsg ? 'stiker-suara-v2' : 'stiker-anim-v1', bufSha(webpBuf), topT, botT, maxSec, webpMaxBytes()], outF, async () => {
+              let keptMotion = false
+              if (animated) {
+                const decoded = `tmp/${prefix}_dec.mov`
+                const burned = `tmp/${prefix}_mid.mov`
+                try {
+                  // ffmpeg tidak bisa membaca WebP animasi secara langsung ("image data not found"),
+                  // jadi frame dibaca sendiri (sama seperti .smemed/.togif) dan transparansi dipertahankan.
+                  await animatedWebpToGif(webpBuf, decoded, prefix, { alpha: true, maxMs: maxSec * 1000, minMs: 0 })
+                  const d = await probeDuration(decoded)
+                  if (d >= 0.2 && fs.existsSync(decoded) && fs.statSync(decoded).size > 0) {
+                    const srcFps = await probeFps(decoded)
+                    await burnMemeAlpha(decoded, burned, prefix, topT, botT, d)
+                    await makeAnimatedWebp(burned, outF, d, srcFps)
+                    keptMotion = true
+                  }
+                } catch (e) {
+                  log(`⚠️ .smeme ${audioMsg ? 'suara' : 'animasi'}: animasi tidak dipakai (${String(e.message).split('\n')[0]})`)
                 }
-              } catch (e) {
-                log(`⚠️ .smeme suara: animasi tidak dipakai (${String(e.message).split('\n')[0]})`)
               }
-            }
-            if (!keptMotion) {
-              const png = `tmp/${prefix}.png`
-              await webpToPng(srcWebp, png)
-              await renderMemeStillWebp(png, outF, prefix, topT, botT)
-            }
+              if (!keptMotion) {
+                fellBack = true
+                const png = `tmp/${prefix}.png`
+                await webpToPng(srcWebp, png)
+                await renderMemeStillWebp(png, outF, prefix, topT, botT)
+              }
             })
-            await relayExistingSound(sock, jid, outF, audioMsg, meta.pack, meta.author, soundSha)
-            log('✅ .smeme stiker suara terkirim')
+            if (fellBack && animated) await reply('⚠️ Animasi stiker gagal diproses, jadi dikirim sebagai meme diam.').catch(() => {})
+            if (audioMsg) {
+              await relayExistingSound(sock, jid, outF, audioMsg, meta.pack, meta.author, soundSha)
+              log('✅ .smeme stiker suara terkirim')
+            } else {
+              await addExif(outF, meta.pack, meta.author, '🤖')
+              await send({ sticker: fs.readFileSync(outF) }, { quoted: msg })
+              log(`✅ .smeme stiker animasi terkirim${fellBack ? ' (diam)' : ''}`)
+            }
           } else {
             const png = `tmp/${prefix}.png`
             let size = 'cache'
@@ -638,12 +652,12 @@ module.exports = (api) => {
   // .swm
   async function cmd_swm(mctx) {
     const { arg, from, jid, m, msg, react, reply, send, sock, submit } = mctx
-    const { S_MAX_SECONDS, addExif, cleanTmp, incomingStickers, log, makeAnimatedWebp, mimeExt, probeDuration, probeFps, relaySound, resolveMedia, secs, sentCache, toStickerImage, uid } = core
+    const { FINAL_MAX_BYTES, S_MAX_SECONDS, addExif, cleanTmp, findStickerSource, incomingStickers, isAnimatedWebp, loadSticker, log, makeAnimatedWebp, mimeExt, probeDuration, probeFps, readSoundSha, relaySound, resolveMedia, secs, sentCache, toStickerImage, uid } = core
     const bar = arg.indexOf('|')
     const name = (bar >= 0 ? arg.slice(0, bar) : arg).trim().slice(0, 40)
     const author = (bar >= 0 ? arg.slice(bar + 1) : '').trim().slice(0, 40)
     if (!name || !author) {
-      return reply('Gunakan: *.swm <nama>|<author>*\nContoh: .swm Stiker Lucu|Budi\n\nBisa dipakai untuk:\n• Kirim gambar/video dengan caption .swm\n• Balas gambar/video dengan .swm\n• Balas stiker apa pun dengan .swm')
+      return reply('Gunakan: *.swm <nama>|<author>*\nContoh: .swm Stiker Lucu|Budi\n\nBisa dipakai untuk:\n• Kirim gambar/video dengan caption .swm\n• Balas gambar/video dengan .swm\n• Balas stiker apa pun dengan .swm\n• Balas dokumen .webp dengan .swm')
     }
 
     // Cek reply ke stiker dulu
@@ -686,17 +700,7 @@ module.exports = (api) => {
             if (!audioMsg) throw new Error('audioMessage tidak terbaca dari stiker ini')
 
             // Baca sound-sha256 lama dari EXIF webp
-            let oldSoundSha = null
-            try {
-              const img = new webpmux.Image()
-              await img.load(webpF)
-              if (img.exif && img.exif.length > 22) {
-                const parsed = JSON.parse(img.exif.slice(22).toString('utf8'))
-                oldSoundSha = parsed['sound-sha256'] || null
-              }
-            } catch (e) {
-              log(`⚠️ Baca EXIF lama gagal: ${e.message}`)
-            }
+            const oldSoundSha = await readSoundSha(webpF)
 
             // Edit EXIF saja (pack/author baru, soundSha tetap lama)
             await addExif(webpF, name, author, '🔊', oldSoundSha)
@@ -715,6 +719,39 @@ module.exports = (api) => {
             await send({ sticker: fs.readFileSync(webpF) }, { quoted: msg })
             log(`✅ .swm static/animated selesai (${secs(tAll)} dtk)`)
           }
+        } catch (e) {
+          log(`❌ .swm gagal: ${e.message.split('\n')[0]}`)
+          await reply('❌ Gagal .swm: ' + e.message.split('\n')[0]).catch(() => {})
+        } finally {
+          cleanTmp(prefix)
+          await react('')
+        }
+      })
+    }
+
+    // Dokumen .webp (stiker yang dikirim sebagai berkas): WebP animasi dipertahankan apa adanya, cukup ganti EXIF
+    const docSrc = findStickerSource(msg, m)
+    if (docSrc && !docSrc.sticker && !docSrc.lottie) {
+      return submit(async () => {
+        const prefix = `swm_${uid()}`
+        const webpF = `tmp/${prefix}.webp`
+        log('✏️ .swm dari dokumen webp')
+        try {
+          const { buf } = await loadSticker(sock, docSrc)
+          if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') throw new Error('berkas ini bukan WebP yang valid')
+          if (isAnimatedWebp(buf)) {
+            fs.writeFileSync(webpF, buf)
+          } else {
+            // WebP statis: dinormalkan ke 512x512 seperti gambar biasa
+            const inF = `tmp/${prefix}_in.webp`
+            fs.writeFileSync(inF, buf)
+            await toStickerImage(inF, webpF)
+          }
+          await addExif(webpF, name, author, '🤖')
+          const size = fs.statSync(webpF).size
+          if (size > FINAL_MAX_BYTES) throw new Error(`ukuran WebP ${(size / 1000).toFixed(0)} KB melebihi batas stiker ${(FINAL_MAX_BYTES / 1000).toFixed(0)} KB`)
+          await send({ sticker: fs.readFileSync(webpF) }, { quoted: msg })
+          log(`✅ .swm dokumen webp terkirim (${(size / 1000).toFixed(0)} KB)`)
         } catch (e) {
           log(`❌ .swm gagal: ${e.message.split('\n')[0]}`)
           await reply('❌ Gagal .swm: ' + e.message.split('\n')[0]).catch(() => {})
