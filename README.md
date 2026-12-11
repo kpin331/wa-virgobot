@@ -33,7 +33,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
 6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
 
-**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `pengaturan.ini` (dibuat otomatis dari `pengaturan.contoh.ini`), `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
+**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `pengaturan.ini` (dibuat otomatis dari `pengaturan.contoh.ini`), `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik), `status.json` (setelan + hitungan fitur status; dibuat otomatis saat pertama kali diubah/ada status diproses). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
 
 ---
 
@@ -63,6 +63,7 @@ C:\stickerbot\
 ├─ taruhan.json        taruhan yang sedang berjalan (dipakai pemulihan setelah crash)
 ├─ afk.json            data AFK
 ├─ inves.json / fx.json / fumo.json / ai_config.json   data modul inves, fx, gacha (koleksi fumo), ai
+├─ status.json         setelan + hitungan modul status (dibuat otomatis)
 ├─ auth\ auth_backup\  sesi WhatsApp + cadangannya (JANGAN dihapus/di-commit)
 ├─ tmp\                file sementara + cache unduhan/stiker (dibuat otomatis, aman dihapus)
 ├─ testowners\         data owner uji (dibuat otomatis oleh .testowner)
@@ -78,7 +79,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 
 `sock.ev 'messages.upsert'` di `start()` → `handle(sock, msg, isOwner)`. Di awal `handle()`, kata pertama pesan diubah lewat **tabel alias** (`CMD_ALIASES`, lihat §3) sehingga semua langkah di bawah melihat nama perintah aslinya (mis. `.ytmp4` → `.yt`):
 
-1. **Penyaringan awal (`start()`):** abaikan status/duplikat (`seen`), tentukan owner (`OWNER_IDS`, test-owner), **blacklist** (`isBlacklisted`, owner kebal), simpan stiker masuk (`rememberIncomingSticker`).
+1. **Penyaringan awal (`start()`):** pesan `status@broadcast` tidak masuk `handle()`, tetapi diserahkan ke `modApi.status.onStatus` (modul `status/`, bawaan nonaktif) lalu `continue`; abaikan duplikat (`seen`), tentukan owner (`OWNER_IDS`, test-owner), **blacklist** (`isBlacklisted`, owner kebal), simpan stiker masuk (`rememberIncomingSticker`).
 2. **`handle()`:**
    1. Mode privat (`conf.privateBot`) → non-owner diabaikan.
    2. Membangun konteks `c`: `send, reply, react, submit (antrean), cutNotice`.
@@ -145,6 +146,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `deretangka/` | .deretangka | game | deret angka TIU CPNS; pakai `api.quiz` & `api.level` |
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
+| `status/` | .statusview .statusreact .statusemoji .statusdl .statusaman | **tersembunyi** (`.menu status`, hanya owner) | direct; lihat catatan VirgoBot Status di bawah tabel; data `status.json`; `expose.onStatus` dipanggil `virgobot.js` untuk pesan `status@broadcast` |
 
 ### Alias perintah (`CMD_ALIASES` di `virgobot.js`)
 
@@ -230,6 +232,18 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 - **Data `fumo.json`:** `{ "<pemain>": { koleksi: { "<fumo>": jumlah }, pity, tarik, pajang: [nama|null ×3] } }`. Fumo ganda = jumlah (×2, ×3). Dimuat dengan validasi (nama tak dikenal dibuang, pajangan yang tak lagi dimiliki dikosongkan). `.deluser` ikut menghapus koleksi (`api.onUserDelete`). Sudah di `.gitignore`.
 - **Perintah:** `.koleksi [@tag/nomor]` (koleksi per tingkat + pity + pajangan; milik orang lain tidak menampilkan pity) · `.pajang <slot 1-3> <nama fumo>` (nama tak peka huruf besar/kecil, awalan unik diterima; harus dimiliki; fumo yang sama tidak boleh di dua slot) · `.copot <slot>`.
 - **Profil:** `akun/index.js` (`profileText`) menambah satu baris `🧸 Plushie: Reimu | Marisa | Cirno` lewat `api.gacha.profileLine(key)` (slot kosong dilewati; tanpa pajangan baris tidak muncul). Kalau modul gacha gagal dimuat, baris itu hilang tanpa merusak `.profile`.
+
+### Catatan modul `status/` (VirgoBot Status)
+
+- **Semua bawaan NONAKTIF.** Fitur tersembunyi: tidak ada di `.menu`, `.menu semua`, `.menu rahasia`, `.info`, maupun `.ping`. Hanya owner yang bisa membuka **`.menu status`** (non-owner jatuh ke "kategori tidak dikenal", sama seperti `.menu rahasia`). Perintah dari non-owner tidak dibalas sama sekali.
+- **Siapa yang boleh mengubah:** on/off hanya oleh **nomor bot sendiri** dan **owner asli** (`realOwner`). Owner sementara (`.testowner`) hanya bisa melihat status/menu, mencoba mengubah dibalas `❌ Khusus owner asli atau nomor bot`.
+- **Perintah:** `.statusview on/off` (lihat status kontak otomatis) · `.statusdl on/off` (unduh foto/video status, dikirim ke nomor bot sendiri; status teks/audio tidak diunduh; batas ukuran = `video_maks_mb`/`foto_maks_mb`) · `.statusaman on/off` (jeda acak `status_aman_jeda_min/maks_detik` sebelum melihat status).
+- **Reaksi status DIHAPUS:** reaksi ke status lewat Baileys 7 tidak berfungsi (issue Baileys #2790/#2794). `.statusreact` dan `.statusemoji` sengaja tetap ada di `.menu status` (ditandai "belum tersedia"); owner yang mencobanya dibalas `⚠️ Fitur reaksi status masih belum bisa digunakan untuk saat ini.` Mengaktifkan kembali = tulis ulang `bereaksi()` di `status/index.js`, tambah kunci batas ke `DEFS` + `pengaturan.contoh.ini`.
+- **Antrian** (hanya info di `.menu status`): jumlah status dilihat, unduhan terkirim ke nomor bot, dan status yang menunggu. Hitungan kumulatif, disimpan di `status.json`.
+- **Alur:** `messages.upsert` di `virgobot.js` untuk `status@broadcast` memanggil `modApi.status.onStatus(sock, msg)` (sebelum `continue`, tidak masuk `handle()`). `onStatus` menyaring (semua fitur mati = langsung keluar; status sendiri, reaksi/protokol, kadaluarsa >24 jam, dan id ganda dibuang) lalu mengantre. Antrean **serial** (maks 200), setelan dibaca ulang saat diproses sehingga on/off berlaku segera.
+- **Nomor pengirim di keterangan unduhan:** status kontak sering datang dengan `participant` berformat LID (`...@lid`) tanpa `participantAlt`. `phoneOf` mencari nomornya lewat `sock.signalRepository.lidMapping.getPNForLID`, lalu penyimpanan `lid-mapping` di `authState`. Kalau pemetaan memang belum ada, keterangan menulis `nomor tidak diketahui` (nama dari `pushName` tetap tampil).
+- **Syarat WhatsApp:** pengaturan privasi *Read receipts* (tanda dibaca) nomor bot harus aktif. Kalau mati, Baileys mengirim `read-self`: status tercatat dibaca di bot tetapi pemilik status tidak melihat bot di daftar penonton.
+- **Tes lapangan (di WhatsApp):** 1) `.statusview on`, minta kontak memposting status, cek log `👁️ Status dilihat` dan nama bot muncul di daftar penonton; 2) `.statusdl on`, cek foto/video masuk ke chat nomor bot sendiri dengan nomor pengirim terisi; 3) coba perintah dari owner sementara dan non-owner.
 
 ### Catatan modul ekonomi/game (`inves/`, `fx/`, `tebakangka/`)
 
@@ -341,6 +355,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | `.del` tidak menghapus / membalas galat | `unduh/index.js` `cmd_del`; pesan orang lain butuh bot admin grup; galat WhatsApp (mis. `not-authorized`, pesan terlalu lama) ikut dibalas; cek log `🗑️ .del oleh` / `❌ .del:` |
 | `.crop` gagal / hasil salah | `crop/index.js` (`parseRatio`, `cropFilter`); `ffmpeg` harus ada di PATH; hanya gambar, rasio 1:5 sampai 5:1 |
 | Alias tidak jalan / muncul `⚠️ Alias ...` | tabel `CMD_ALIASES` di `virgobot.js`; alias bentrok atau targetnya tidak ada dilewati saat start |
+| Fitur status tidak jalan / keterangan unduhan tanpa nomor | `status/index.js` (`onStatus`, `proses`, `phoneOf`); cek `.menu status` (owner): toggle dan antrian; log `👁️ Status dilihat` / `📥 Status … dikirim` / `⚠️ Gagal …`; reaksi status sengaja dinonaktifkan (tidak berfungsi di Baileys 7) |
 | `.slot`, `.tobat`, bansos | `judi/index.js` + `_inti/slot.js`, `taruhan.js`, `balasan.js` |
 | `.settingslot` tidak dibalas / mode tidak berubah | harus owner (non-owner sengaja diabaikan); cek `slotMode`/`slotRtp` di `config.json` dan `cmdSettingSlot` di `judi/index.js` |
 | `.slot` tidak membalas saat dikirim beruntun | normal: `slotBusy` mengabaikan `.slot` kedua selama animasi pemain yang sama, ditambah cooldown `SLOT_COOLDOWN_MS` |
@@ -379,7 +394,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ### Pola log
 
-`⚙️ pengaturan.ini dimuat` (+ `📝 pengaturan.ini dibuat otomatis dari contoh`, `⚠️ pengaturan.ini ...` bila ada nilai salah/kunci baru) · `🧩 Modul dimuat` (harus 35 baris) · `🔀 Alias perintah aktif: N` · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
+`⚙️ pengaturan.ini dimuat` (+ `📝 pengaturan.ini dibuat otomatis dari contoh`, `⚠️ pengaturan.ini ...` bila ada nilai salah/kunci baru) · `🧩 Modul dimuat` (harus 36 baris) · `🔀 Alias perintah aktif: N` · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
 
 ---
 
@@ -407,10 +422,11 @@ Format `kunci = nilai` (hanya angka), `#`/`;` = catatan (boleh di akhir baris). 
 | penyimpanan | `cache_umur_menit` · `cache_item_maks_mb` · `cache_sapu_detik` · `tmp_umur_maks_menit` | 60 · 500 · 60 · 30 | `CACHE_TTL_MS` · `CACHE_MAX_ITEM_BYTES` · `CACHE_SWEEP_EVERY_MS` · `TMP_MAX_AGE_MS` |
 | media | `stiker_maks_detik` · `stiker_sd_maks_detik` · `pudin_maks_detik` · `burikin_maks_detik` | 6 · 6 · 300 · 300 | `S_MAX_SECONDS` · `SD_MAX_SECONDS` · `PUDIN_MAX_SECONDS` · `BURIKIN_MAX_SECONDS` |
 | media | `tunggu_audio_smix_detik` | 60 | batas tunggu audio `.smix`/`.smixd` (dibaca `stiker/index.js`) |
+| status | `status_aman_jeda_min_detik` · `status_aman_jeda_maks_detik` | 5 · 20 | jeda acak sebelum melihat status saat mode aman (`modul/status`; tidak ditampilkan di `.info` karena fiturnya tersembunyi) |
 | peluncur | `ram_maks_gb` · `cpu_maks_persen` | 4 · 33 | dibaca **hanya** oleh `batas-ram.ps1` (job object Windows) |
 
 - **Alur:** `virgobot.js` (paling atas, sebelum konstanta lain) → `baca-pengaturan.js` → objek `BATAS`; konstanta lama (`MAX_VIDEO_MB`, dst.) tetap ada dengan nama sama, hanya nilainya sekarang berasal dari `BATAS`. `_inti/unduh.js` membaca `core.PENGATURAN.v` (getter `PENGATURAN` di `intiCore`); modul fitur membaca `core.PENGATURAN`/`core.PENGATURAN_DEFS` (dipakai `.info`).
-- **Validasi:** tiap kunci punya rentang (lihat `DEFS` di `baca-pengaturan.js` dan komentar di file ini). Bukan angka / bukan bulat / di luar rentang / kunci hilang → **nilai bawaan + peringatan `⚠️ pengaturan.ini ...` di terminal**, bot tidak mati. Kunci tak dikenal (salah ketik) dan kunci ganda juga diperingatkan. Saat start tercetak `⚙️ pengaturan.ini dimuat: 34 nilai, diubah dari bawaan: ...` (atau `(semua nilai = bawaan)`). File hilang dan contoh tidak ada → semua bawaan.
+- **Validasi:** tiap kunci punya rentang (lihat `DEFS` di `baca-pengaturan.js` dan komentar di file ini). Bukan angka / bukan bulat / di luar rentang / kunci hilang → **nilai bawaan + peringatan `⚠️ pengaturan.ini ...` di terminal**, bot tidak mati. Kunci tak dikenal (salah ketik) dan kunci ganda juga diperingatkan. Saat start tercetak `⚙️ pengaturan.ini dimuat: 36 nilai, diubah dari bawaan: ...` (atau `(semua nilai = bawaan)`). File hilang dan contoh tidak ada → semua bawaan.
 - **Kunci baru setelah update:** file pengguna **tidak diubah otomatis**. Kalau `pengaturan.contoh.ini` punya kunci yang belum ada di `pengaturan.ini`, bot menulis satu peringatan `⚠️ pengaturan.ini tidak memuat kunci ...` dan memakai nilai bawaan untuk kunci itu; salin barisnya dari contoh bila ingin mengubahnya.
 - **Tiga file harus sama:** nilai bawaan di `DEFS` (`baca-pengaturan.js`) harus identik dengan yang tertulis di `pengaturan.contoh.ini`; menambah batas baru = tambah baris di `DEFS`, di `pengaturan.contoh.ini`, lalu pakai `BATAS.<kunci>` di tempat batas itu dipakai (dan tampilkan di `.info`/`.ping` bila perlu).
 - **`tmp_maks_gb`:** kalau kuncinya tidak sah/tidak ada, env `BOT_DISK_LIMIT_GB` (lama) masih dipakai sebagai cadangan.
@@ -439,4 +455,4 @@ Format `kunci = nilai` (hanya angka), `#`/`;` = catatan (boleh di akhir baris). 
 - **Alias baru untuk perintah yang sudah ada:** tambah baris di `CMD_ALIASES` (`virgobot.js`), tidak perlu menyentuh modul.
 - **Perintah baru:** salin `modul/_contoh/index.js` ke `modul/<nama>/index.js`, isi `cmds`, `run`, `menus`. Tidak perlu menyentuh `virgobot.js`.
 - **Mesin yang dipakai dua modul atau lebih:** taruh di `_inti/` (pola §4.2), tambah getter di `intiCore` dan `modApi.core`.
-- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 35 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.
+- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 36 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.

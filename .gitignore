@@ -31,6 +31,7 @@ fx.json
 afk.json
 taruhan.json
 fumo.json
+status.json
 
 # Sisa penulisan data (makeJsonStore) & file data yang rusak/tercadangkan
 *.json.tmp

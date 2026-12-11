@@ -32,6 +32,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `family100/` | .family100 |
 | `doa/` | .doa |
 | `announcement/` | .announcement |
+| `status/` | .statusview .statusreact .statusemoji .statusdl .statusaman (tersembunyi: `.menu status`, hanya owner; diatur nomor bot/owner asli) |
 | `_contoh/` | template fitur baru (tidak dimuat) |
 
 ## Alias

@@ -172,7 +172,8 @@ const MENU_SECTIONS = {
   lainnya: ['📖', 'LAINNYA', 'info, kontak, hapus'],
 }
 const MENU_ORDER = Object.keys(MENU_SECTIONS)
-const MOD_MENU = Object.fromEntries([...MENU_ORDER, 'rahasia'].map((k) => [k, []])) // diisi loader modul
+// 'rahasia' dan 'status' bukan bagian MENU_ORDER: tidak tampil di .menu / .menu semua, hanya dibuka owner (.menu rahasia, .menu status)
+const MOD_MENU = Object.fromEntries([...MENU_ORDER, 'rahasia', 'status'].map((k) => [k, []])) // diisi loader modul
 const menuCore = () => ({
   pengaturan: `▸ *.aktif* / *.nonaktif* — bot di grup (owner)`,
   lainnya: `▸ *.menu [kategori/semua]* — menu bot`,
@@ -251,6 +252,15 @@ ${Object.values(s).map(menuSectionText).join('\n\n')}
 ♍ Versi bot:1.2.0 alpha
 ${LINE}`
 }
+
+// Menu status (modul/status): kontrol + antrian fitur VirgoBot Status. Hanya dibuka lewat .menu status oleh owner.
+const buildMenuStatus = (cf = loadConf()) => `📡 *VIRGOBOT STATUS*
+${THIN}
+🔐 Hanya owner yang bisa membuka daftar ini. Tidak ada di menu biasa.
+
+${menuModText('status', cf).join('\n') || '⚠️ Fitur status sedang tidak tersedia.'}
+
+↩️ kembali: *.menu*`
 
 // Menu rahasia: daftar perintah yang tidak muncul di menu biasa. Hanya dibuka lewat .menu rahasia oleh owner.
 const buildMenuRahasia = (cf = loadConf()) => `🕶️ *MENU RAHASIA*
@@ -1038,6 +1048,8 @@ async function handle(sock, msg, isOwner) {
       withImage = true
     } else if (catArg === 'rahasia' && isOwner) {
       menuText = buildMenuRahasia() // non-owner jatuh ke "kategori tidak dikenal" di bawah, jadi keberadaannya tidak terbongkar
+    } else if (catArg === 'status' && isOwner) {
+      menuText = buildMenuStatus() // sama: tersembunyi dari non-owner (modul/status)
     } else if (Object.prototype.hasOwnProperty.call(MENU_ALIASES, catArg)) {
       menuText = buildMenuCategory(MENU_ALIASES[catArg])
     } else {
@@ -1343,7 +1355,13 @@ async function start() {
       if (!msg.message && msg.messageStubType === STUB_CIPHERTEXT && msg.key.remoteJid !== 'status@broadcast') noteDecryptFail(msg)
       else if (msg.message && type === 'notify' && !msg.key.fromMe && msg.key.remoteJid !== 'status@broadcast') lastDecryptOkAt = Date.now()
       if (!msg.message) continue
-      if (msg.key.remoteJid === 'status@broadcast') continue
+      if (msg.key.remoteJid === 'status@broadcast') {
+        // Status kontak: ditangani modul/status (semua bawaan nonaktif). Bukan pesan perintah, jadi tidak lanjut ke handle().
+        if (modApi.status && (type === 'notify' || isRecent(msg))) {
+          try { modApi.status.onStatus(sock, msg) } catch (e) { log(`⚠️ Modul status: ${String(e.message).split('\n')[0]}`) }
+        }
+        continue
+      }
       if (type !== 'notify' && !isRecent(msg)) continue
       const id = msg.key.id
       if (seen.has(id)) continue

@@ -50,6 +50,9 @@ const DEFS = [
   ['pudin_maks_detik', 300, 5, 3600, true],
   ['burikin_maks_detik', 300, 5, 3600, true],
   ['tunggu_audio_smix_detik', 60, 10, 600, false],
+  // status (modul/status, mode aman)
+  ['status_aman_jeda_min_detik', 5, 0, 600, false],
+  ['status_aman_jeda_maks_detik', 20, 0, 600, false],
   // peluncur (dipakai batas-ram.ps1; di sini hanya divalidasi supaya salah ketik ketahuan)
   ['ram_maks_gb', 4, 0.5, 1024, false],
   ['cpu_maks_persen', 33, 1, 100, true],
