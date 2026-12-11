@@ -76,7 +76,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 
 ## 2. Alur pesan masuk (urutan ini penting)
 
-`sock.ev 'messages.upsert'` di `start()` → `handle(sock, msg, isOwner)`:
+`sock.ev 'messages.upsert'` di `start()` → `handle(sock, msg, isOwner)`. Di awal `handle()`, kata pertama pesan diubah lewat **tabel alias** (`CMD_ALIASES`, lihat §3) sehingga semua langkah di bawah melihat nama perintah aslinya (mis. `.ytmp4` → `.yt`):
 
 1. **Penyaringan awal (`start()`):** abaikan status/duplikat (`seen`), tentukan owner (`OWNER_IDS`, test-owner), **blacklist** (`isBlacklisted`, owner kebal), simpan stiker masuk (`rememberIncomingSticker`).
 2. **`handle()`:**
@@ -112,8 +112,9 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 |---|---|---|---|
 | `stiker/` | .s .sd .sa .sad .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps | stiker, pengaturan | direct; mesin: `_inti/stiker.js` |
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin | audio, efek | direct; mesin: `_inti/stiker.js` |
-| `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `kit.js` = balasan angka; `.dl` juga menerima link **video Pinterest** (lihat catatan Pinterest di bawah tabel) |
+| `unduh/` (+`kit.js`) | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd | unduh, audio, carigambar, lainnya | direct; mesin: `_inti/unduh.js`; `.del` (lihat catatan `.del` di bawah tabel); `kit.js` = balasan angka; `.dl` juga menerima link **video Pinterest** (lihat catatan Pinterest di bawah tabel) |
 | `gambar/` | .pin .pixiv .nsfw | carigambar, pengaturan | direct; mesin: `_inti/gambar.js`; `.pin <link>` mendukung pin gambar **dan video** |
+| `crop/` | .crop | alatgambar | direct; potong gambar ke rasio bebas (`.crop 16:9`; rasio sah = antara 1:5 dan 5:1, angka tiap sisi boleh besar seperti `1920:1080`, maks 100.000; sisi hasil dibulatkan ke genap, selisih maks 1 piksel), potong tengah via `ffmpeg`, hasil dikirim sebagai gambar dan dicatat `recordResult` (bisa `.del`). Hanya gambar; stiker 1:1 tetap `.sc` |
 | `grup/` | .listadmin .infogc .getppgc .setgambarsm .hidetag .kick .setppgc .setnamagc .setdeskripsigc .sambutmember .getpp .tambahkegrup | grup, pengaturan | direct; helper: `_inti/grup.js` |
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist | grup, pengaturan | direct; penjaga: `_inti/keamanan.js` |
 | `afk/` | .afk | grup | direct; pengecekan pesan masuk di `_inti/afk.js` |
@@ -144,6 +145,23 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `deretangka/` | .deretangka | game | deret angka TIU CPNS; pakai `api.quiz` & `api.level` |
 | `doa/` | .doa | hiburan | placebo, tanpa RNG |
 | `announcement/` | .announcement | pengaturan | broadcast ke grup aktif (khusus owner asli) |
+
+### Alias perintah (`CMD_ALIASES` di `virgobot.js`)
+
+- Satu tabel (`Map`) untuk semua alias, di bawah `loadModules()`. `handle()` menghitung `cmd = CMD_ALIASES.get(cmd0) || cmd0` sebelum routing, jadi alias berlaku di semua jalur (grup/pribadi, `GROUP_CMDS`, balasan pilihan, hook modul). `text`/`first`/`arg` tidak diubah. Pesan galat modul bisa menampilkan nama aslinya, bukan alias.
+- **Alias aktif:** `.ytmp4`→`.yt` · `.lowres`→`.burikin` · `.tf`→`.transferwallet` · `.stiker`→`.s` · `.pinterest`→`.pin` · `.unduh`→`.dl`. Alias tidak muncul di `.menu`.
+- **Validasi saat start:** alias yang bentrok dengan perintah yang sudah terdaftar, atau yang menunjuk ke perintah yang tidak ada, dilewati dengan peringatan `⚠️ Alias ...`; jumlah alias sah tercetak sebagai `🔀 Alias perintah aktif: N`.
+- **Menambah alias:** tambah satu baris di `CMD_ALIASES`. Alias yang sudah didaftarkan langsung oleh modul (mis. `.profile/.profil`, `.balapkuda`) tidak perlu dipindah.
+
+### Catatan `.del`
+
+- Balas pesan lalu `.del`. **Owner** dan **admin grup** bisa menghapus pesan apa pun di grup itu (pesan bot, atau pesan orang lain; untuk pesan orang lain **bot harus admin grup**, kalau bukan bot membalas penjelasan). Tidak ada perlindungan khusus: pesan owner dan pesan `.del` sebelumnya juga bisa dihapus.
+- **Peminta** hasil unduhan/`.play`/`.spotify`/`.pin`/`.pixiv`/`.sauce`/`.crop` tetap boleh menghapus hasil miliknya sendiri (aturan lama, lewat `delRecords`, hanya di memori, maks 2.000 catatan). Member lain yang membalas hasil itu dijawab `❌ Hanya yang meminta, admin grup, atau owner...`.
+- Non-admin memakai `.del` pada pesan biasa: diam (seperti sebelumnya). Admin/owner tanpa reply: dibalas petunjuk pemakaian.
+- Chat pribadi: hanya pesan bot yang bisa dihapus (oleh owner atau peminta); pesan lawan bicara ditolak dengan penjelasan. Bila WhatsApp tidak mengirim `participant` pada reply di chat pribadi, pesan dianggap milik bot dan penghapusan dicoba (galat WhatsApp dibalas bila ternyata bukan).
+- Pengecekan admin pengirim (`groupMetadata`) yang hasilnya "bukan admin" disimpan 20 detik per pengirim per grup, supaya `.del` yang di-spam tidak terus memanggil WhatsApp; admin yang baru diangkat bisa menunggu sampai 20 detik.
+- Bila ada catatan hasil tapi chatnya berbeda dengan chat pesan `.del`, bot mencatat `⚠️ .del: catatan ada tapi chat berbeda` di log (diagnosa kasus LID/nomor campur).
+- Kunci hapus: pesan bot `{ remoteJid, fromMe:true, id }`; pesan orang lain `{ remoteJid, fromMe:false, id, participant }` (participant dari `contextInfo` pesan yang di-reply). Kode di `unduh/index.js` (`cmd_del`).
 
 ### Catatan unduhan video platform (`.dl`, `.ig`, `.tt`, `.fb`, `.x`)
 
@@ -302,6 +320,9 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | Muncul `⚠️ pengaturan.ini tidak memuat kunci ...` | setelah update bot ada batas baru di `pengaturan.contoh.ini` (atau ada baris yang terhapus); salin baris itu ke `pengaturan.ini` (bot memakai bawaan sampai disalin), lalu restart |
 | Ingin tahu batas yang sedang aktif | `.info` (rinci semua kunci + daftar yang diubah dari bawaan) atau `.ping` (ringkas + status file); keduanya boleh dipakai siapa saja |
 | Video "terlalu besar" / unduhan dibatalkan di ukuran tertentu | `video_maks_mb` / `audio_maks_mb` / `foto_maks_mb` di `pengaturan.ini` (dipakai juga sebagai `--max-filesize` yt-dlp) |
+| `.del` tidak menghapus / membalas galat | `unduh/index.js` `cmd_del`; pesan orang lain butuh bot admin grup; galat WhatsApp (mis. `not-authorized`, pesan terlalu lama) ikut dibalas; cek log `🗑️ .del oleh` / `❌ .del:` |
+| `.crop` gagal / hasil salah | `crop/index.js` (`parseRatio`, `cropFilter`); `ffmpeg` harus ada di PATH; hanya gambar, rasio 1:5 sampai 5:1 |
+| Alias tidak jalan / muncul `⚠️ Alias ...` | tabel `CMD_ALIASES` di `virgobot.js`; alias bentrok atau targetnya tidak ada dilewati saat start |
 | `.slot`, `.tobat`, bansos | `judi/index.js` + `_inti/slot.js`, `taruhan.js`, `balasan.js` |
 | `.settingslot` tidak dibalas / mode tidak berubah | harus owner (non-owner sengaja diabaikan); cek `slotMode`/`slotRtp` di `config.json` dan `cmdSettingSlot` di `judi/index.js` |
 | `.slot` tidak membalas saat dikirim beruntun | normal: `slotBusy` mengabaikan `.slot` kedua selama animasi pemain yang sama, ditambah cooldown `SLOT_COOLDOWN_MS` |
@@ -340,7 +361,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ### Pola log
 
-`⚙️ pengaturan.ini dimuat` (+ `📝 pengaturan.ini dibuat otomatis dari contoh`, `⚠️ pengaturan.ini ...` bila ada nilai salah/kunci baru) · `🧩 Modul dimuat` (harus 34 baris) · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
+`⚙️ pengaturan.ini dimuat` (+ `📝 pengaturan.ini dibuat otomatis dari contoh`, `⚠️ pengaturan.ini ...` bila ada nilai salah/kunci baru) · `🧩 Modul dimuat` (harus 35 baris) · `🔀 Alias perintah aktif: N` · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
 
 ---
 
@@ -396,6 +417,7 @@ Format `kunci = nilai` (hanya angka), `#`/`;` = catatan (boleh di akhir baris). 
 
 ## 8. Menambah / memindah fitur
 
+- **Alias baru untuk perintah yang sudah ada:** tambah baris di `CMD_ALIASES` (`virgobot.js`), tidak perlu menyentuh modul.
 - **Perintah baru:** salin `modul/_contoh/index.js` ke `modul/<nama>/index.js`, isi `cmds`, `run`, `menus`. Tidak perlu menyentuh `virgobot.js`.
 - **Mesin yang dipakai dua modul atau lebih:** taruh di `_inti/` (pola §4.2), tambah getter di `intiCore` dan `modApi.core`.
-- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 34 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.
+- **Setelah mengubah apa pun, cek:** (1) `node --check` semua file; (2) tidak ada identifier tak terdefinisi (khususnya `X` yang seharusnya `core.X`); (3) jalankan bot dan pastikan log menunjukkan 35 modul dimuat tanpa `❌`; (4) coba perintah yang disentuh di WhatsApp.

@@ -161,7 +161,7 @@ const MENU_SECTIONS = {
   efek: ['🤡', 'EFEK', 'efek lucu foto/video'],
   audio: ['🎵', 'AUDIO', 'MP3 & lagu'],
   unduh: ['📥', 'UNDUH', 'video dari media sosial'],
-  alatgambar: ['🛠️', 'ALAT GAMBAR', 'konversi stiker & QR'],
+  alatgambar: ['🛠️', 'ALAT GAMBAR', 'konversi stiker, QR & crop'],
   carigambar: ['🖼️', 'CARI GAMBAR', 'Pinterest, Pixiv, sumber anime'],
   akun: ['👤', 'AKUN', 'daftar, profil, level'],
   ekonomi: ['💰', 'EKONOMI', 'wallet, pinjol, investasi'],
@@ -849,6 +849,27 @@ function loadModules() {
   }
 }
 loadModules()
+
+// ===== Alias perintah (satu tabel untuk semua fitur) =====
+// Kunci = nama alias, nilai = perintah asli. handle() mengganti `cmd` sebelum routing, jadi alias otomatis
+// berlaku di semua jalur (grup/pribadi, owner, GROUP_CMDS, balasan pilihan). Teks pesan (`text`/`first`) tidak diubah.
+// Menambah alias = tambah satu baris di sini (tanpa menyentuh modul). Alias tidak muncul di .menu.
+const CMD_ALIASES = new Map(Object.entries({
+  '.ytmp4': '.yt',
+  '.lowres': '.burikin',
+  '.tf': '.transferwallet',
+  '.stiker': '.s',
+  '.pinterest': '.pin',
+  '.unduh': '.dl',
+}))
+const CORE_CMDS = ['.menu', '.help', '.aktif', '.nonaktif']
+const isKnownCmd = (c) => CORE_CMDS.includes(c) || PLAYER_CMDS.has(c) || MOD_CMDS.has(c) || DIRECT_CMDS.has(c)
+for (const [alias, target] of [...CMD_ALIASES]) {
+  if (isKnownCmd(alias)) { log(`⚠️ Alias ${alias} bentrok dengan perintah yang sudah ada, alias dilewati`); CMD_ALIASES.delete(alias) }
+  else if (!isKnownCmd(target)) { log(`⚠️ Alias ${alias} menunjuk ke ${target} yang tidak ada, alias dilewati`); CMD_ALIASES.delete(alias) }
+}
+log(`🔀 Alias perintah aktif: ${CMD_ALIASES.size}`)
+
 // Hook pesan untuk modul. true = pesan sudah dipakai modul (mis. jawaban benar .tebakkata), hentikan pemrosesan.
 async function modHooks(c) {
   for (const mod of MODS) {
@@ -889,7 +910,8 @@ async function handle(sock, msg, isOwner) {
   const m = unwrapDoc(msg.message.ephemeralMessage?.message || msg.message)
   const text = m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || m.documentMessage?.caption || ''
   const [first = '', ...rest] = text.trim().split(/\s+/)
-  const cmd = first.toLowerCase()
+  const cmd0 = first.toLowerCase()
+  const cmd = CMD_ALIASES.get(cmd0) || cmd0 // alias -> perintah asli (lihat CMD_ALIASES)
   const arg = rest.join(' ').trim()
   const from = num(msg.key.participant || jid)
   const realOwner = !!msg.key.fromMe || [msg.key.participant, msg.key.participantAlt, msg.key.remoteJid, msg.key.remoteJidAlt]

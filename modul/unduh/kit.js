@@ -108,6 +108,7 @@ function makeKit(core, mctx) {
   // ===== .play: unduh lagu + tangkap balasan angka =====
   const playKey = `${jid}|${from}`
 
+  // Dipakai .play, .spotify, dan .dla (Spotify): sampul + audio dicatat lewat recordResult supaya peminta bisa .del.
   const playRun = async (item, tag = '.play', withInfo = false) => {
     clearPlay(playKey)
     const prefix = `play_${uid()}`
@@ -126,10 +127,10 @@ function makeKit(core, mctx) {
       const cover = await coverP
       if (cover) {
         const cap = [item.title && `🎵 *${item.title}*`, item.artist && `👤 ${item.artist}`, item.duration && `⏱️ ${fmtDur(item.duration)}`].filter(Boolean).join('\n')
-        try { await send({ image: cover, ...(cap ? { caption: cap } : {}) }, { quoted: msg }) }
+        try { recordResult(await send({ image: cover, ...(cap ? { caption: cap } : {}) }, { quoted: msg }), jid, from) }
         catch (e) { log(`⚠️ .play sampul gagal dikirim: ${e.message.split('\n')[0]}`) }
       }
-      await send({ audio: fs.readFileSync(outF), mimetype: 'audio/mpeg' }, { quoted: msg })
+      recordResult(await send({ audio: fs.readFileSync(outF), mimetype: 'audio/mpeg' }, { quoted: msg }), jid, from)
       log(`✅ ${tag} terkirim`)
       if (withInfo) { // .dla: sama seperti .dla biasa, kirim info audio setelah audionya
         try {

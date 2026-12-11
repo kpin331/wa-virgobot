@@ -187,23 +187,64 @@ module.exports = (api) => {
     return askDlChoice(url, msg)
   }
 
-  // .del
+  // .del — balas pesan lalu ketik .del
+  //  - owner: boleh menghapus pesan apa pun (pesan bot, atau pesan orang lain di grup bila bot admin)
+  //  - admin grup: sama seperti owner (hanya di grup itu)
+  //  - peminta hasil unduhan/.play/.spotify/.pin/.pixiv/.sauce/.crop: tetap boleh menghapus hasilnya sendiri (aturan lama)
+  //  - chat pribadi: hanya pesan bot yang bisa dihapus (WhatsApp tidak mengizinkan menghapus pesan lawan bicara)
+  const notAdminUntil = new Map() // `${chat}|${pengirim}` -> waktu (ms) sampai hasil "bukan admin" dipakai ulang (cegah groupMetadata berulang saat .del di-spam)
   async function cmd_del(mctx) {
     const { from, isGroup, isOwner, jid, m, msg, reply, sock } = mctx
-    const { delRecords, findParticipant, getMeta, isAdminP, log, senderIds } = core
-    const id = m.extendedTextMessage?.contextInfo?.stanzaId
+    const { botIds, delRecords, findParticipant, getMeta, isAdminP, log, num, senderIds } = core
+    const ci = m.extendedTextMessage?.contextInfo
+    const id = ci?.stanzaId
     const rec = id ? delRecords.get(id) : null
-    if (!rec || rec.jid !== jid) return
-    let allowed = isOwner || rec.requester === from
-    if (!allowed && isGroup) {
-      try { allowed = isAdminP(findParticipant(await getMeta(sock, jid), senderIds(msg))) }
-      catch (e) { log(`⚠️ .del: ${e.message}`) }
+    if (rec && rec.jid !== jid) { log(`⚠️ .del: catatan ada tapi chat berbeda (${rec.jid} vs ${jid}), diabaikan`); return }
+
+    let meta = null
+    const groupMeta = async () => { if (!meta) meta = await getMeta(sock, jid); return meta }
+    const senderIsAdmin = async () => {
+      if (!isGroup) return false
+      const ck = `${jid}|${from}`
+      if ((notAdminUntil.get(ck) || 0) > Date.now()) return false
+      try {
+        const ok = isAdminP(findParticipant(await groupMeta(), senderIds(msg)))
+        if (!ok) {
+          notAdminUntil.set(ck, Date.now() + 20000) // bukan admin: 20 dtk berikutnya tidak perlu tanya WhatsApp lagi
+          if (notAdminUntil.size > 500) notAdminUntil.delete(notAdminUntil.keys().next().value)
+        }
+        return ok
+      } catch (e) { log(`⚠️ .del: cek admin pengirim gagal (${String(e.message).split('\n')[0]})`); return false }
     }
-    if (!allowed) return reply('❌ Hanya yang meminta yang bisa menghapus hasil ini.')
+
+    const asRequester = !!rec && rec.requester === from
+    const privileged = isOwner || asRequester || await senderIsAdmin()
+    if (!privileged) {
+      if (rec) return reply('❌ Hanya yang meminta, admin grup, atau owner yang bisa menghapus hasil ini.')
+      return // non-admin memakai .del di pesan biasa: diam, sama seperti sebelumnya
+    }
+    if (!id) return reply('Balas pesan yang ingin dihapus dengan *.del*')
+
+    const bots = botIds(sock).filter(Boolean).map((j) => num(j))
+    // Di chat pribadi, kalau WhatsApp tidak menyertakan participant, anggap pesan bot lalu coba hapus
+    // (kalau ternyata bukan milik bot, WhatsApp menolak dan galatnya dibalas ke pengguna).
+    const isBotMsg = !!rec || bots.includes(num(ci.participant || '')) || (!isGroup && !ci.participant)
+    let key
+    if (isBotMsg) {
+      key = rec ? rec.key : { remoteJid: jid, fromMe: true, id }
+    } else {
+      if (!isGroup) return reply('ℹ️ Di chat pribadi hanya pesan bot yang bisa dihapus.')
+      if (!ci.participant) return reply('❌ Pengirim pesan itu tidak terbaca, tidak bisa dihapus.')
+      let botAdmin = false
+      try { botAdmin = isAdminP(findParticipant(await groupMeta(), botIds(sock))) }
+      catch (e) { log(`⚠️ .del: cek admin bot gagal (${String(e.message).split('\n')[0]})`) }
+      if (!botAdmin) return reply('❌ Bot harus jadi admin grup untuk menghapus pesan orang lain.')
+      key = { remoteJid: jid, fromMe: false, id, participant: ci.participant }
+    }
     try {
-      await sock.sendMessage(jid, { delete: rec.key })
-      delRecords.delete(id)
-      log(`🗑️ .del oleh ${from}`)
+      await sock.sendMessage(jid, { delete: key })
+      if (rec) delRecords.delete(id)
+      log(`🗑️ .del oleh ${from}${isBotMsg ? '' : ' (pesan orang lain)'}`)
     } catch (e) {
       log(`❌ .del: ${e.message}`)
       return reply('❌ Tidak bisa dihapus: ' + e.message.split('\n')[0])
@@ -234,7 +275,7 @@ module.exports = (api) => {
 ▸ *.spotify <link/judul>* — lagu Spotify (audio dari YouTube Music)`,
       carigambar: `▸ *.sauce* — cari sumber gambar/adegan anime (kirim atau balas gambar/video/GIF)
    Jeda 3 menit per pengguna, owner bebas.`,
-      lainnya: `▸ *.del* — balas hasil .pin/.pixiv/unduhan untuk menghapusnya`,
+      lainnya: `▸ *.del* — balas pesan untuk menghapusnya (admin grup/owner: pesan apa pun; peminta: hasil .play/.spotify/.pin/.pixiv/unduhan/.crop miliknya)`,
     },
     direct: true,
     cmds: Object.keys(HANDLERS),

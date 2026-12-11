@@ -15,6 +15,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist |
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
+| `crop/` | .crop (potong gambar ke rasio bebas) |
 | `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot.js) |
 | `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |
 | `gacha/` | .gacha .koleksi .pajang .copot (gacha fumo; data `fumo.json`; animasi kapsul + pilihan 1x/10x) |
@@ -32,6 +33,9 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `doa/` | .doa |
 | `announcement/` | .announcement |
 | `_contoh/` | template fitur baru (tidak dimuat) |
+
+## Alias
+Alias perintah (mis. `.ytmp4` → `.yt`) ada di satu tabel `CMD_ALIASES` di `virgobot.js`, bukan di tiap modul.
 
 ## Menu
 Tiap modul membawa teks menunya sendiri:
