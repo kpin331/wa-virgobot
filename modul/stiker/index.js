@@ -796,6 +796,23 @@ module.exports = (api) => {
 
   const smixMode = () => (core.loadConf().smixMode === 'hapus' ? 'hapus' : 'timpa')
 
+  // Argumen .smix/.smixd: [timpa|hapus] [pack|author], urutan bebas.
+  // Mode hanya dikenali bila berdiri sendiri di awal atau akhir, jadi pack bernama
+  // "hapus"/"timpa" tetap aman lewat .smix hapus|Budi.
+  function parseSmixArg(arg) {
+    let raw = String(arg || '').trim()
+    let mode = null
+    let m = raw.match(/^(timpa|hapus)(?:\s+([\s\S]*))?$/i)
+    if (m) {
+      mode = m[1].toLowerCase()
+      raw = (m[2] || '').trim()
+    } else if ((m = raw.match(/^([\s\S]*?)\s+(timpa|hapus)$/i))) {
+      mode = m[2].toLowerCase()
+      raw = m[1].trim()
+    }
+    return { mode: mode || smixMode(), packArg: raw }
+  }
+
   const isAudioDoc = (d) => !!d && (String(d.mimetype || '').toLowerCase().startsWith('audio/') ||
     /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|amr|wma)$/i.test(d.fileName || ''))
 
@@ -815,7 +832,8 @@ module.exports = (api) => {
   async function cmd_smix(mctx) {
     const { arg, cmd, from, jid, m, msg, reply, sock } = mctx
     const { PACK_USAGE, PENGATURAN, log, parsePackArg, resolveMedia } = core
-    const meta = parsePackArg(arg)
+    const { mode, packArg } = parseSmixArg(arg)
+    const meta = parsePackArg(packArg)
     if (!meta) return reply(PACK_USAGE)
     const found = resolveMedia(msg, m)
     if (!found) return reply(`Kirim gambar/video/GIF dengan caption *${cmd}*, atau balas gambar/video/GIF dengan *${cmd}*.\nSetelah itu bot meminta audionya.`)
@@ -826,9 +844,10 @@ module.exports = (api) => {
     smixAsking.add(base)
     try {
       const detik = PENGATURAN.v.tunggu_audio_smix_detik
-      const sent = await reply(`🎧 Reply pesan ini dengan audio (voice note, file audio, atau dokumen audio). Batas waktu ${detik} detik.`)
+      const modeTxt = found.isVideo ? ` Mode suara video: *${mode}*.` : ''
+      const sent = await reply(`🎧 Reply pesan ini dengan audio (voice note, file audio, atau dokumen audio).${modeTxt} Batas waktu ${detik} detik.`)
       const key = `${base}|${sent.key.id}`
-      const entry = { d: cmd === '.smixd', found, meta, key: sent.key }
+      const entry = { d: cmd === '.smixd', found, meta, mode, key: sent.key }
       entry.timer = setTimeout(async () => {
         if (smixPending.get(key) !== entry) return
         smixPending.delete(key)
@@ -867,7 +886,7 @@ module.exports = (api) => {
   async function runSmix(mctx, entry) {
     const { from, jid, msg, react, reply, sock, submit } = mctx
     const { FINAL_MAX_BYTES, SA_KEEP, buildSoundSticker, cleanTmp, execFileP, hasAudioStream, loadConf, log, makeAnimatedWebp, makeOgg, makeSadWebp, makeVF, mimeExt, probeDuration, probeFps, relaySound, secs, uid } = core
-    const { d, found, meta } = entry
+    const { d, found, meta, mode } = entry
     const tag = d ? '.smixd' : '.smix'
     return submit(async () => {
       const tAll = Date.now()
@@ -890,7 +909,7 @@ module.exports = (api) => {
           const asal = [found.isVideo ? `video ${Math.round(videoDur)} dtk` : '', `audio ${Math.round(audioDur)} dtk`].filter(Boolean).join(', ')
           await reply(`✂️ Hasil dipotong jadi ${Math.round(duration)} dtk (${asal}, batas bot ${limit} dtk).`).catch(() => {})
         }
-        const campur = found.isVideo && smixMode() === 'timpa' && await hasAudioStream(inF)
+        const campur = found.isVideo && mode === 'timpa' && await hasAudioStream(inF)
         if (campur) await makeMixOgg(inF, auF, oggF, duration)
         else await makeOgg(auF, oggF, duration)
         const oggDur = await probeDuration(oggF)
@@ -931,7 +950,7 @@ module.exports = (api) => {
     const { loadConf, log, saveConf } = core
     if (!isOwner) return reply('❌ Khusus owner.')
     const v = arg.toLowerCase()
-    if (!v) return reply(`🎚️ Suara asli video pada .smix saat ini: *${smixMode()}*\nGunakan: *.setsmix <timpa|hapus>*\n\n*timpa* = suara asli dicampur dengan audio kiriman\n*hapus* = suara asli dibuang\nTidak berpengaruh untuk gambar.`)
+    if (!v) return reply(`🎚️ Suara asli video pada .smix saat ini: *${smixMode()}*\nGunakan: *.setsmix <timpa|hapus>*\n\n*timpa* = suara asli dicampur dengan audio kiriman\n*hapus* = suara asli dibuang\nSekali pakai tanpa mengubah bawaan: *.smix timpa* atau *.smix hapus*.\nTidak berpengaruh untuk gambar.`)
     if (v !== 'timpa' && v !== 'hapus') return reply('❌ Pilihan: *timpa* atau *hapus*. Contoh: .setsmix hapus')
     const c = loadConf()
     c.smixMode = v
@@ -976,6 +995,8 @@ module.exports = (api) => {
 ▸ *.sad* — bersuara, ${cf.fps} fps (${cf.limitSa} dtk)
 ▸ *.smix* / *.smixd* — gambar/video/GIF + audiomu, biasa / ${cf.fps} fps (${cf.limitSa} dtk)
    Kirim perintahnya, lalu reply pesan bot dengan audio.
+   Mode sekali pakai: *.smix timpa* / *.smix hapus*
+   Pack khusus: *.smix timpa Lucu|Budi* atau *.smix Lucu|Budi timpa*
 
 _1:1 melar_
 ▸ *.sbs* / *.sbsd* — tanpa suara / ${cf.fps} fps (6 dtk)

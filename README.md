@@ -158,10 +158,12 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 - **Alur:** kirim/balas gambar, video, atau GIF dengan `.smix`/`.smixd` → bot minta audio → pemakai yang sama **me-reply pesan bot** dengan voice note, file audio, atau dokumen audio. Balasan orang lain dan audio tanpa reply diabaikan. Satu pemakai satu `.smix` menunggu per chat; batas tunggu `tunggu_audio_smix_detik`. Pending hanya di memori (hilang saat restart).
 - **Durasi:** yang terpendek dari `.setlimitsa`, panjang video, dan panjang audio (dipotong dari detik awal, pengirim diberi tahu).
 - **Fps:** `.smix` otomatis seperti `.sa`; `.smixd` fokus-fps (`.setfps`) seperti `.sad`. Gambar diam sama untuk keduanya: 1 fps (4 fps bila di bawah 3 detik).
+- **Pack khusus:** seperti perintah stiker lain — `.smix Lucu|Budi`, `.smixd Lucu|Budi`. Tanpa `|`, dipakai pack/author dari `.setpack`/`.setauthor`.
+- **Mode sekali pakai:** `.smix timpa` / `.smix hapus` (dan `.smixd ...`) menimpa bawaan untuk satu permintaan; boleh digabung dengan pack di urutan mana pun: `.smix timpa Lucu|Budi` atau `.smix Lucu|Budi timpa`. Mode hanya dikenali bila berdiri sendiri, jadi pack bernama `timpa`/`hapus` tetap bisa lewat `.smix hapus|Budi`.
 - **`.setsmix timpa|hapus`** (owner, `config.json: smixMode`, bawaan `timpa`): `timpa` mencampur suara asli video dengan audio kiriman (`loudnorm` + `amix`, `makeMixOgg`); `hapus` hanya audio kiriman. Gambar dan video tanpa audio tidak terpengaruh.
 
 **Tes lapangan (di WhatsApp):**
-1. Mode `timpa`: video bersuara keras + voice note pelan, lalu sebaliknya; keduanya harus terdengar jelas dan tidak pecah. Ulangi mode `hapus`.
+1. Mode `timpa`: video bersuara keras + voice note pelan, lalu sebaliknya; keduanya harus terdengar jelas dan tidak pecah. Ulangi mode `hapus` (`.setsmix hapus` atau sekali pakai `.smix hapus`).
 2. Gambar diam (juga PNG transparan): stiker tampil dan audio terdengar sampai selesai; coba juga audio sangat pendek (±1 dtk) dan audio panjang.
 3. Video tanpa audio dan GIF di kedua mode.
 4. Audio lebih panjang, lalu lebih pendek, dari video.
