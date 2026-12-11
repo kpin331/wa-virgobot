@@ -23,7 +23,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 **Langkah:**
 
 1. `npm install` (sekaligus setelah `git pull` bila `package.json` berubah).
-2. Salin `start.example.bat` → **`start.bat`**, lalu isi minimal `BOT_NUMBER` dan `OWNER`. Opsional: `OWNER_LID`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`.
+2. (Opsional) setelah bot dijalankan sekali, buka **`pengaturan.ini`** untuk mengatur semua batas bot (ukuran unduhan, antrean, RAM/CPU, dst.; lihat §6); file itu dibuat otomatis dari `pengaturan.contoh.ini`. Salin `start.example.bat` → **`start.bat`**, lalu isi minimal `BOT_NUMBER` dan `OWNER`. Opsional: `OWNER_LID`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES`.
    Repo ini fokus Windows (`start.bat`). Kalau mau jalan di Linux/Mac, `start.example.sh` masih disediakan: salin jadi `start.sh`, `chmod +x start.sh`, lalu `./start.sh`.
 3. Jalankan `start.bat`. Saat pertama kali, bot menanyakan cara login: **1 = kode pairing**, **2 = QR code**.
    - Kode pairing: WhatsApp nomor bot → **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon** → masukkan kode 8 digit.
@@ -33,7 +33,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
 6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
 
-**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
+**File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `pengaturan.ini` (dibuat otomatis dari `pengaturan.contoh.ini`), `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
 
 ---
 
@@ -43,7 +43,11 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 C:\stickerbot\
 ├─ virgobot.js         INTI: pengaturan, menu, .menu, .aktif/.nonaktif, loader modul,
 │                      handle() (routing pesan), auth/backup, koneksi, shutdown. (~1.250 baris)
-├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu menjalankan virgobot.js
+├─ pengaturan.contoh.ini  CONTOH batas bot yang ikut repo; disalin otomatis jadi pengaturan.ini saat pertama jalan. Lihat §6
+├─ pengaturan.ini      file yang benar-benar dibaca bot (tidak ikut repo, lihat `.gitignore`); SATU-SATUNYA tempat mengatur batas bot (video/audio MB, antrean, proses bersamaan, cache, RAM/CPU, dst.)
+├─ baca-pengaturan.js  pembaca + validasi pengaturan.ini (dimuat paling awal oleh virgobot.js; nilai salah → bawaan + peringatan; file hilang → dibuat dari contoh)
+├─ batas-ram.ps1      peluncur: memasang batas RAM/CPU Windows (nilainya dibaca dari pengaturan.ini) lalu menjalankan virgobot.js
+├─ start.bat           mengisi env (BOT_NUMBER, OWNER, dst.) lalu memanggil batas-ram.ps1
 ├─ start.example.bat   contoh start.bat tanpa data pribadi (yang ini yang ada di repo)
 ├─ start.example.sh    contoh versi Linux/Mac (opsional; tidak dipakai di Windows)
 ├─ restore-auth.js     pulihkan auth/ dari auth_backup/ (bot harus mati): `node restore-auth.js [list|2]`
@@ -114,7 +118,7 @@ Semua file data ada di **folder utama**, bukan di dalam `modul/`. Mengganti isi 
 | `keamanan/` | .antitlp .antilink .privatebot .testowner .blacklist .unblacklist .listblacklist | grup, pengaturan | direct; penjaga: `_inti/keamanan.js` |
 | `afk/` | .afk | grup | direct; pengecekan pesan masuk di `_inti/afk.js` |
 | `alat/` | .qr .qrscan | — | direct; pustaka: `_inti/qr.js` |
-| `sistem/` | .ping .info .dlplatformcepat | lainnya, pengaturan | direct; angka dari `_inti/sistem.js` |
+| `sistem/` | .ping .info .dlplatformcepat | lainnya, pengaturan | direct; angka dari `_inti/sistem.js`; `.ping` & `.info` boleh dipakai semua orang (`.ping` dibatasi 1×/10 detik per chat), `.dlplatformcepat` khusus owner |
 | `hiburan/` | .fc .rawr .kontakowner .apelbusuk .kerangajaib .omkegams .omkegamstl **.ragnamok** | hiburan, lainnya, rahasia | `.ragnamok` = balasan troll, **jangan diubah**; translator Omke Gams di catatan di bawah tabel |
 | `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp | hiburan, pengaturan | mandiri; `ai_config.json` |
 | `akun/` | .daftar .profile/.profil .setbio .deluser/.hapususer | akun, rahasia | |
@@ -292,7 +296,12 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | `.antilink` tidak menghapus | `_inti/keamanan.js` (`antilinkGuard`, `hasLink`); dipanggil di `handle()` langkah 4; bot harus admin grup. Deteksi ketat: semua domain ber-TLD (mis. `j.co`, `teio.my.id`, `bit.ly/abc`), skema apa pun, `www.`, serta penyamaran `[dot]`/`(.)`; nama file umum (`data.json`, `sticker.webp`) dikecualikan |
 | `.antitlp` tidak menolak telepon | `_inti/keamanan.js` (`antiTeleponOnCall`); event `call` di `start()`; `config.json: antiTelepon` |
 | Blacklist / mode privat | `isBlacklisted` (keamanan.js, dicek di `start()`); `privateBot` dicek di awal `handle()` |
-| Bot membalas lambat / "antrean ke-N" / "penyimpanan penuh" | `submit` di `handle()`; `_inti/infra.js` (`queue`, `runQueue`, `ensureDiskRoom`); `MAX_QUEUE`, `MAX_PARALLEL`, `BOT_DISK_LIMIT_GB` |
+| Bot membalas lambat / "antrean ke-N" / "penyimpanan penuh" | `submit` di `handle()`; `_inti/infra.js` (`queue`, `runQueue`, `ensureDiskRoom`); batasnya di `pengaturan.ini`: `antrean_maks`, `proses_bersamaan_maks`, `tmp_maks_gb` |
+| Mengubah batas tapi bot tidak berubah / muncul `⚠️ pengaturan.ini ...` | bot harus dimatikan lalu dijalankan lagi; baca peringatan di terminal (nilai salah dikembalikan ke bawaan); cek baris `⚙️ pengaturan.ini dimuat: N nilai, diubah dari bawaan: ...`; RAM/CPU hanya jalan lewat `batas-ram.ps1` |
+| `pengaturan.ini` hilang / baru clone repo | normal: `baca-pengaturan.js`/`batas-ram.ps1` menyalinnya otomatis dari `pengaturan.contoh.ini`; kalau contoh juga hilang, bot tetap jalan dengan nilai bawaan di `DEFS` |
+| Muncul `⚠️ pengaturan.ini tidak memuat kunci ...` | setelah update bot ada batas baru di `pengaturan.contoh.ini` (atau ada baris yang terhapus); salin baris itu ke `pengaturan.ini` (bot memakai bawaan sampai disalin), lalu restart |
+| Ingin tahu batas yang sedang aktif | `.info` (rinci semua kunci + daftar yang diubah dari bawaan) atau `.ping` (ringkas + status file); keduanya boleh dipakai siapa saja |
+| Video "terlalu besar" / unduhan dibatalkan di ukuran tertentu | `video_maks_mb` / `audio_maks_mb` / `foto_maks_mb` di `pengaturan.ini` (dipakai juga sebagai `--max-filesize` yt-dlp) |
 | `.slot`, `.tobat`, bansos | `judi/index.js` + `_inti/slot.js`, `taruhan.js`, `balasan.js` |
 | `.settingslot` tidak dibalas / mode tidak berubah | harus owner (non-owner sengaja diabaikan); cek `slotMode`/`slotRtp` di `config.json` dan `cmdSettingSlot` di `judi/index.js` |
 | `.slot` tidak membalas saat dikirim beruntun | normal: `slotBusy` mengabaikan `.slot` kedua selama animasi pemain yang sama, ditambah cooldown `SLOT_COOLDOWN_MS` |
@@ -331,13 +340,46 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 
 ### Pola log
 
-`🧩 Modul dimuat` (harus 34 baris) · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
+`⚙️ pengaturan.ini dimuat` (+ `📝 pengaturan.ini dibuat otomatis dari contoh`, `⚠️ pengaturan.ini ...` bila ada nilai salah/kunci baru) · `🧩 Modul dimuat` (harus 34 baris) · `📩 .cmd dari …` perintah masuk · `🔒 Mode privat` · `🚫 …blacklist` · `📋 Antrean ke-N` · `💾 … penyimpanan penuh` · `💤 Balasan AFK` · `🔗 .antilink` · `📵 … ditolak` · `✂️ Video … dipotong` · `♻️ Taruhan crash dipulihkan` · `⚠️ Modul X (onText/onAny/flush)` galat hook · `❌ … gagal` galat perintah.
 
 ---
 
 ## 6. Konfigurasi
 
-**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (default 2), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB`, `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES` (jalur `cookies.txt`; **tanpa ini bot mengabaikan cookies.txt**), `SA_KEEP`, `SA_SIDECAR`.
+### 6.0 `pengaturan.ini` — semua batas di satu file
+
+Format `kunci = nilai` (hanya angka), `#`/`;` = catatan (boleh di akhir baris). Setelah diubah, **matikan bot (dan jendela PowerShell) lalu jalankan lagi**; perubahan tidak berlaku sambil jalan. Nilai bawaan di file = nilai lama, jadi perilaku bot tidak berubah sampai kamu mengubahnya.
+
+`pengaturan.ini` **tidak ikut repo** (lihat `.gitignore`). Kalau file itu belum ada, `baca-pengaturan.js` dan `batas-ram.ps1` menyalinnya otomatis dari **`pengaturan.contoh.ini`**, jadi `git pull` tidak bentrok dengan angka yang kamu ubah dan clone baru tetap punya file untuk diedit. `pengaturan.contoh.ini` itulah yang harus diperbarui saat menambah kunci baru.
+
+| Bagian | Kunci | Bawaan | Menggantikan konstanta |
+|---|---|---|---|
+| unduh | `video_maks_mb` · `audio_maks_mb` · `foto_maks_mb` | 100 · 50 · 16 | `MAX_VIDEO_MB` · `MAX_AUDIO_MB` · `MAX_PHOTO_MB` |
+| unduh | `lagu_maks_menit` | 20 | `PLAY_MAX_MIN` (`.play`) |
+| unduh | `unduh_timeout_menit` | 5 | `DL_TIMEOUT_MS` |
+| unduh | `tinggi_maks_youtube` · `tinggi_maks_niconico` · `tinggi_maks_platform_lain` | 720 · 720 · 1080 | format yt-dlp di `downloadVideo`; `WA_MAX_HEIGHT` (batas susut saat encode ulang) = yang tertinggi dari ketiganya |
+| unduh | `galeri_maks_item` | 20 | `GDL_MAX_ITEMS` |
+| unduh | `tunggu_pilihan_dl/play/nndsearch/sauce_detik` | 60 | `DL_WAIT_MS`, `PLAY_WAIT_MS`, `NND_SEARCH_WAIT_MS`, `SAUCE_WAIT_MS` |
+| unduh | `sauce_cooldown_menit` · `nnd_shorts_maks_detik` | 3 · 60 | `SAUCE_COOLDOWN_MS` · `NND_SHORT_MAX_SECONDS` |
+| antrean | `proses_bersamaan_maks` · `antrean_maks` | 5 · 20 | `MAX_PARALLEL` · `MAX_QUEUE` |
+| antrean | `jeda_antar_tugas_detik` · `timeout_tugas_menit` · `timeout_ffmpeg_menit` | 3 · 8 · 5 | `JOB_GAP_MS` · `TASK_TIMEOUT_MS` · `FFMPEG_TIMEOUT_MS` |
+| antrean | `jeda_balas_min_ms` · `jeda_balas_maks_ms` | 1000 · 2000 | `REPLY_DELAY_MIN/MAX` |
+| penyimpanan | `tmp_maks_gb` | 2 | `BOT_DISK_LIMIT_GB` (juga dibaca `batas-ram.ps1`) |
+| penyimpanan | `cache_umur_menit` · `cache_item_maks_mb` · `cache_sapu_detik` · `tmp_umur_maks_menit` | 60 · 500 · 60 · 30 | `CACHE_TTL_MS` · `CACHE_MAX_ITEM_BYTES` · `CACHE_SWEEP_EVERY_MS` · `TMP_MAX_AGE_MS` |
+| media | `stiker_maks_detik` · `stiker_sd_maks_detik` · `pudin_maks_detik` · `burikin_maks_detik` | 6 · 6 · 300 · 300 | `S_MAX_SECONDS` · `SD_MAX_SECONDS` · `PUDIN_MAX_SECONDS` · `BURIKIN_MAX_SECONDS` |
+| peluncur | `ram_maks_gb` · `cpu_maks_persen` | 4 · 33 | dibaca **hanya** oleh `batas-ram.ps1` (job object Windows) |
+
+- **Alur:** `virgobot.js` (paling atas, sebelum konstanta lain) → `baca-pengaturan.js` → objek `BATAS`; konstanta lama (`MAX_VIDEO_MB`, dst.) tetap ada dengan nama sama, hanya nilainya sekarang berasal dari `BATAS`. `_inti/unduh.js` membaca `core.PENGATURAN.v` (getter `PENGATURAN` di `intiCore`); modul fitur membaca `core.PENGATURAN`/`core.PENGATURAN_DEFS` (dipakai `.info`).
+- **Validasi:** tiap kunci punya rentang (lihat `DEFS` di `baca-pengaturan.js` dan komentar di file ini). Bukan angka / bukan bulat / di luar rentang / kunci hilang → **nilai bawaan + peringatan `⚠️ pengaturan.ini ...` di terminal**, bot tidak mati. Kunci tak dikenal (salah ketik) dan kunci ganda juga diperingatkan. Saat start tercetak `⚙️ pengaturan.ini dimuat: 33 nilai, diubah dari bawaan: ...` (atau `(semua nilai = bawaan)`). File hilang dan contoh tidak ada → semua bawaan.
+- **Kunci baru setelah update:** file pengguna **tidak diubah otomatis**. Kalau `pengaturan.contoh.ini` punya kunci yang belum ada di `pengaturan.ini`, bot menulis satu peringatan `⚠️ pengaturan.ini tidak memuat kunci ...` dan memakai nilai bawaan untuk kunci itu; salin barisnya dari contoh bila ingin mengubahnya.
+- **Tiga file harus sama:** nilai bawaan di `DEFS` (`baca-pengaturan.js`) harus identik dengan yang tertulis di `pengaturan.contoh.ini`; menambah batas baru = tambah baris di `DEFS`, di `pengaturan.contoh.ini`, lalu pakai `BATAS.<kunci>` di tempat batas itu dipakai (dan tampilkan di `.info`/`.ping` bila perlu).
+- **`tmp_maks_gb`:** kalau kuncinya tidak sah/tidak ada, env `BOT_DISK_LIMIT_GB` (lama) masih dipakai sebagai cadangan.
+- **`ram_maks_gb`/`cpu_maks_persen`:** hanya berlaku bila bot dijalankan lewat `batas-ram.ps1` (`start.bat`). `node virgobot.js` langsung = tidak ada batas RAM/CPU. `.ping` dan `.info` menampilkan nilai aktif dari `pengaturan.ini` (`.info` merinci semua batas + daftar yang diubah dari bawaan).
+- **Tidak dipindah ke sini (sengaja):** `.setlimitsa`, `.setfps`, `.settingslot`, dll. (disimpan di `config.json` lewat perintah WhatsApp); batas game/ekonomi (cooldown slot, taruhan, dst.); batas ukuran stiker 990 KB (batas WhatsApp sendiri); satu pengguna = satu tugas aktif (`activeUsers`).
+
+### 6.1 Env dan `config.json`
+
+**Env (diisi `start.bat`):** `BOT_NUMBER` dan `OWNER` wajib (bot langsung keluar bila kosong). Opsional: `OWNER_LID`, `LOGIN_MODE` (`qr`/`kode`; tanpa ini bot menanyakan pilihan saat login), `DEBUG=1`, `RESET_AUTH=1`, `SIGNAL_REFRESH=0`, `BOT_DISK_LIMIT_GB` (cadangan saja; yang utama `tmp_maks_gb` di `pengaturan.ini`), `BOT_CPU_LIMIT_PERCENT`, `BOT_RAM_LIMIT_GB` (keduanya diisi `batas-ram.ps1` dari `pengaturan.ini`), `PIXIV_COOKIE`, `SAUCENAO_API_KEY`, `GDL_COOKIES` (jalur `cookies.txt`; **tanpa ini bot mengabaikan cookies.txt**), `SA_KEEP`, `SA_SIDECAR`.
 
 **`config.json`** (default di `loadConf()`): `groups` (grup aktif), `blacklist`, `privateBot`, `pack`/`author`, `nsfwPixiv`, `limitSa`, `fps`, `slotMode` (`off` = adaptif, `on`, `gacor`, `rtp`; dibaca `slotModeOf`), `slotRtp` (0-321, dipakai saat mode `rtp`, default 95; >= 320,6 = semua spin menang), `slotNormal` (turunan: `true` untuk semua mode selain `off`, disinkronkan otomatis). Diatur lewat `.settingslot`. Ditambah oleh perintah keamanan: `antiLink` (daftar grup) dan `antiTelepon` (true/false). Dibaca lewat `loadConf()`, ditulis lewat `saveConf()`.
 
@@ -348,7 +390,9 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 - `.menu`, `.aktif`/`.nonaktif` (dieksekusi **sebelum** cek grup aktif), dan manajemen koneksi tetap di `virgobot.js`.
 - `.ragnamok` (balasan troll, bukan spam) dan menunya dibiarkan.
 - Folder `_inti/`: jaga urutan `require` dan pola `core.*`; folder ini sengaja berawalan `_` supaya tidak dimuat sebagai modul perintah, tapi **tidak boleh dihapus**.
-- Setiap perubahan harus lolos `node --check` (semua file di `virgobot.js` dan `modul/**`).
+- Setiap perubahan harus lolos `node --check` (semua file di `virgobot.js`, `baca-pengaturan.js`, dan `modul/**`).
+- Batas baru (angka yang bisa disetel) **jangan ditulis langsung di kode**: tambahkan ke `pengaturan.contoh.ini` + `DEFS` (§6.0). `pengaturan.ini` milik pengguna tidak ikut repo dan tidak boleh ditimpa otomatis.
+- `.ping`/`.info` boleh dipakai semua orang: jangan pernah menampilkan isi rahasia (cookie, API key, nomor bot/owner) di sana; cukup `terisi`/`kosong`.
 
 ## 8. Menambah / memindah fitur
 

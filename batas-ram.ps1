@@ -2,26 +2,69 @@
 # Batas RAM dan CPU berlaku untuk gabungan node, ffmpeg, yt-dlp, dan gallery-dl.
 #
 # CARA MENGGANTI BATAS:
-#   1. Ubah angka di bagian PENGATURAN di bawah (hanya angka setelah tanda =).
-#   2. Simpan file (di Notepad: Ctrl+S).
-#   3. Tutup bot beserta jendela PowerShell-nya, lalu jalankan lagi file ini.
+#   Semua angka sekarang diatur di file pengaturan.ini (satu folder dengan file ini):
+#     ram_maks_gb      = batas RAM total (GB)
+#     cpu_maks_persen  = batas CPU total (persen, 1-100)
+#     tmp_maks_gb      = batas folder tmp (GB)
+#   Ubah di sana, simpan, tutup bot beserta jendela PowerShell-nya, lalu jalankan lagi.
+#   Kalau pengaturan.ini belum ada, file itu disalin otomatis dari pengaturan.contoh.ini.
+#   Angka di bawah ini HANYA cadangan bila pengaturan.ini hilang atau isinya salah.
 
-# ================= PENGATURAN =================
-
-# Batas RAM total, dalam GB. Contoh: 3, 4, 5, atau 2.5 (pakai titik, bukan koma).
-# Sisakan minimal 3 GB untuk Windows (laptop 8 GB: sebaiknya maksimal 5).
+# ================= NILAI CADANGAN =================
 $LimitGB = 4
-
-# Batas CPU total, dalam persen. Angka bulat 1-100, tanpa tanda %.
-# Saran: 50-60 kalau laptop sambil dipakai, 70 normal, 80-85 kalau khusus untuk bot.
 $CpuPercent = 33
-
-# Batas penyimpanan file sementara bot (folder tmp), dalam GB. Contoh: 1, 2, 5.
-# Harus lebih dari 0. Ini bukan batas untuk seluruh disk laptop.
 $DiskGB = 2
+# ============ AKHIR NILAI CADANGAN ================
 
-# ============ AKHIR PENGATURAN ================
-# Bagian di bawah ini tidak perlu diubah.
+# Membaca pengaturan.ini (baris "kunci = nilai"; baris berawalan # atau ; atau [ diabaikan).
+# Nilai salah tidak menghentikan peluncuran: dipakai nilai cadangan di atas dan muncul peringatan.
+function Baca-Ini([string]$file) {
+  $h = @{}
+  foreach ($line in (Get-Content -LiteralPath $file -Encoding UTF8)) {
+    $t = $line.Trim()
+    if ($t.Length -eq 0) { continue }
+    if ($t.StartsWith('#') -or $t.StartsWith(';') -or $t.StartsWith('[')) { continue }
+    $i = $t.IndexOf('=')
+    if ($i -lt 1) { continue }
+    $k = $t.Substring(0, $i).Trim().ToLower()
+    $v = ($t.Substring($i + 1) -replace '[#;].*$', '').Trim()
+    $h[$k] = $v
+  }
+  return $h
+}
+function Ambil-Angka($h, [string]$key, [double]$def, [double]$min, [double]$max, [bool]$bulat) {
+  if (-not $h.ContainsKey($key)) { Write-Host "PERINGATAN: '$key' tidak ada di pengaturan.ini, dipakai cadangan $def"; return $def }
+  $n = 0.0
+  $s = ([string]$h[$key]).Replace(',', '.')
+  # Pola sama dengan baca-pengaturan.js: hanya angka biasa (bukan 1e3, .5, +5)
+  if ($s -notmatch '^-?\d+(\.\d+)?$') { Write-Host "PERINGATAN: $key = '$($h[$key])' bukan angka, dipakai cadangan $def"; return $def }
+  $ok = [double]::TryParse($s, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)
+  if (-not $ok) { Write-Host "PERINGATAN: $key = '$($h[$key])' bukan angka, dipakai cadangan $def"; return $def }
+  if ($bulat -and ($n -ne [math]::Floor($n))) { Write-Host "PERINGATAN: $key harus bilangan bulat, dipakai cadangan $def"; return $def }
+  if ($n -lt $min -or $n -gt $max) { Write-Host "PERINGATAN: $key = $n di luar rentang $min-$max, dipakai cadangan $def"; return $def }
+  return $n
+}
+$IniFile = Join-Path $PSScriptRoot 'pengaturan.ini'
+$ContohFile = Join-Path $PSScriptRoot 'pengaturan.contoh.ini'
+# Sama seperti baca-pengaturan.js: pengaturan.ini tidak ikut repo, jadi buat dari contoh saat pertama kali.
+if (-not (Test-Path -LiteralPath $IniFile) -and (Test-Path -LiteralPath $ContohFile)) {
+  try {
+    Copy-Item -LiteralPath $ContohFile -Destination $IniFile
+    Write-Host "pengaturan.ini belum ada, dibuat otomatis dari pengaturan.contoh.ini"
+  } catch {}
+}
+if (Test-Path -LiteralPath $IniFile) {
+  try {
+    $ini = Baca-Ini $IniFile
+    $LimitGB = Ambil-Angka $ini 'ram_maks_gb' $LimitGB 0.5 1024 $false
+    $CpuPercent = [int](Ambil-Angka $ini 'cpu_maks_persen' $CpuPercent 1 100 $true)
+    $DiskGB = Ambil-Angka $ini 'tmp_maks_gb' $DiskGB 0.1 1000 $false
+  } catch {
+    Write-Host "PERINGATAN: pengaturan.ini gagal dibaca ($($_.Exception.Message)), dipakai nilai cadangan"
+  }
+} else {
+  Write-Host "PERINGATAN: pengaturan.ini tidak ditemukan, dipakai nilai cadangan"
+}
 
 $ErrorActionPreference = 'Stop'
 

@@ -2,6 +2,7 @@
 // Di-require langsung oleh virgobot.js (bukan modul perintah). core.X = fungsi/variabel milik file lain, dibaca saat dipakai.
 
 module.exports = (core) => {
+const BATAS = core.PENGATURAN.v // pengaturan.ini
 const { ALLOWED_HOSTS, DL_TIMEOUT_MS, MAX_AUDIO_MB, MAX_VIDEO_MB, SAUCENAO_API_KEY, execFileP, fs, log, path } = core
 // ===== Unduhan =====
 function isAllowedUrl(url, extraHosts = []) {
@@ -174,16 +175,18 @@ function ytdlpCookieArgs(url, copyPath) {
 const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, '') } catch { return '' } }
 const isNicoUrl = (url) => { const h = hostOf(url); return hostIs(h, 'nicovideo.jp') || h === 'nico.ms' }
 // Format yt-dlp untuk situs yang tingginya selalu dibatasi 720p (tanpa cadangan tanpa batas) dan memilih H.264 dulu
-const CAPPED_FMT = 'bv*[height<=?720]+ba/b[height<=?720]'
-const CAPPED_SORT = 'res:720,vcodec:h264,acodec:aac'
+const CAPPED_FMT = `bv*[height<=?${BATAS.tinggi_maks_niconico}]+ba/b[height<=?${BATAS.tinggi_maks_niconico}]`
+const CAPPED_SORT = `res:${BATAS.tinggi_maks_niconico},vcodec:h264,acodec:aac`
 
 // ===== Penyesuaian video untuk WhatsApp =====
 // WhatsApp menolak video dengan pesan "This video isn't available because something is wrong with the file"
 // kalau isinya bukan H.264 + AAC di MP4, pikselnya bukan 8-bit yuv420p, dimensinya ganjil, atau indeks (moov)
 // tidak di awal berkas. IG/TikTok/FB/X kadang menyajikan HEVC/VP9/AV1, jadi semua video unduhan dicek dulu
 // dan diubah seperlunya (tanpa ubah video kalau sudah aman).
-const WA_MAX_HEIGHT = 1080 // batas "kualitas tinggi" yang tetap wajar untuk WhatsApp
-const WA_MAX_WIDTH = 1920
+// WA_MAX_HEIGHT = batas penyusutan saat video HARUS di-encode ulang: yang tertinggi dari tiga pengaturan tinggi_maks_* (bawaan 1080)
+const OTHER_MAX_HEIGHT = BATAS.tinggi_maks_platform_lain // batas "kualitas tinggi" untuk IG/TikTok/FB/X (bawaan 1080)
+const WA_MAX_HEIGHT = Math.max(BATAS.tinggi_maks_youtube, BATAS.tinggi_maks_niconico, OTHER_MAX_HEIGHT)
+const WA_MAX_WIDTH = Math.round(WA_MAX_HEIGHT * 16 / 9 / 2) * 2 // 1080 -> 1920
 
 // true kalau 'moov' (indeks MP4) ada sebelum 'mdat' (isi video) = faststart.
 // Atom MP4 dibaca berurutan (ftyp -> moov/mdat), jadi tidak perlu membaca seluruh berkas.
@@ -281,9 +284,9 @@ async function downloadVideo(url, outFile) {
   // YouTube: pengaturan lama tidak diubah. Platform lain (IG, TikTok, FB, X): ambil kualitas terbaik sampai 1080p
   // (bukan lagi 720p), utamakan H.264/AAC agar tidak perlu encode ulang, dengan cadangan tanpa batas tinggi.
   // Postingan berisi banyak item (carousel) dianggap playlist oleh yt-dlp, jadi hanya item pertama yang diambil.
-  const fmt = capped ? CAPPED_FMT : yt ? 'bv*[height<=720]+ba/b[height<=720]'
-    : `bv*[height<=?${WA_MAX_HEIGHT}]+ba/b[height<=?${WA_MAX_HEIGHT}]/bv*+ba/b`
-  const sort = capped ? CAPPED_SORT : yt ? '' : `res:${WA_MAX_HEIGHT},vcodec:h264,acodec:aac`
+  const fmt = capped ? CAPPED_FMT : yt ? `bv*[height<=${BATAS.tinggi_maks_youtube}]+ba/b[height<=${BATAS.tinggi_maks_youtube}]`
+    : `bv*[height<=?${OTHER_MAX_HEIGHT}]+ba/b[height<=?${OTHER_MAX_HEIGHT}]/bv*+ba/b`
+  const sort = capped ? CAPPED_SORT : yt ? '' : `res:${OTHER_MAX_HEIGHT},vcodec:h264,acodec:aac`
   const cookieFile = `${outFile}.cookies.txt`
   try {
     await execFileP('yt-dlp', [
@@ -329,8 +332,8 @@ async function extractAudio(input, output) {
 const GDL_HOSTS = ['instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'facebook.com', 'fb.watch', 'pinterest.com']
 // Tanda kutip di sekitar jalur dibuang: `set GDL_COOKIES="C:\...\cookies.txt"` di file .bat membuat tanda kutipnya ikut masuk ke nilai variabel.
 const GDL_COOKIES = (process.env.GDL_COOKIES || '').trim().replace(/^(["'])(.*)\1$/, '$2').trim()
-const GDL_MAX_ITEMS = 20
-const MAX_PHOTO_MB = 16
+const GDL_MAX_ITEMS = BATAS.galeri_maks_item
+const MAX_PHOTO_MB = BATAS.foto_maks_mb
 const GDL_IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp']
 const GDL_VID_EXT = ['.mp4']
 
@@ -458,9 +461,9 @@ async function tryGalleryFallback(url, e, dirName, deliver) {
 }
 
 // ===== Helper .play =====
-const PLAY_WAIT_MS = 60 * 1000
+const PLAY_WAIT_MS = BATAS.tunggu_pilihan_play_detik * 1000
 const PLAY_MAX_RESULTS = 10
-const PLAY_MAX_MIN = 20
+const PLAY_MAX_MIN = BATAS.lagu_maks_menit
 const playPending = new Map() // `${chat}|${pengirim}` -> { items, timer }
 
 const trunc = (str, n) => (str.length > n ? str.slice(0, n - 1) + '…' : str)
@@ -702,7 +705,7 @@ const PLATFORMS = {
   '.twitter': { name: 'X/Twitter', domains: ['x.com', 'twitter.com'] },
   '.nnd': { name: 'Niconico', domains: ['nicovideo.jp', 'nico.ms'] },
 }
-const DL_WAIT_MS = 60 * 1000
+const DL_WAIT_MS = BATAS.tunggu_pilihan_dl_detik * 1000
 const dlPending = new Map() // `${chat}|${pengirim}|${idPesanBot}` -> { url, msg, key, timer }
 const dlAsking = new Set() // `${chat}|${pengirim}` yang pesan opsinya sedang dikirim
 
@@ -738,8 +741,8 @@ const oneLine = (str) => String(str ?? '').replace(/\s+/g, ' ').trim()
 const NND_SEARCH_URL = 'https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search'
 const NND_SEARCH_SHOW = 10 // jumlah hasil yang ditampilkan
 const NND_SEARCH_FETCH = 40 // diambil lebih banyak dulu, disaring, baru 10 teratas dipakai
-const NND_SHORT_MAX_SECONDS = 60 // durasi <= ini dianggap Shorts dan disaring. Isi 0 untuk mematikan penyaringan Shorts
-const NND_SEARCH_WAIT_MS = 60 * 1000
+const NND_SHORT_MAX_SECONDS = BATAS.nnd_shorts_maks_detik // durasi <= ini dianggap Shorts dan disaring. Isi 0 untuk mematikan penyaringan Shorts
+const NND_SEARCH_WAIT_MS = BATAS.tunggu_pilihan_nndsearch_detik * 1000
 const nndSearchPending = new Map() // `${chat}|${pengirim}` -> { items, timer }
 function clearNndSearch(key) {
   const old = nndSearchPending.get(key)
@@ -787,8 +790,8 @@ async function searchNiconico(q) {
 }
 
 // ----- .sauce (trace.moe + SauceNAO) -----
-const SAUCE_COOLDOWN_MS = 3 * 60 * 1000 // per pengguna, global (semua chat pribadi dan grup)
-const SAUCE_WAIT_MS = 60 * 1000
+const SAUCE_COOLDOWN_MS = BATAS.sauce_cooldown_menit * 60 * 1000 // per pengguna, global (semua chat pribadi dan grup)
+const SAUCE_WAIT_MS = BATAS.tunggu_pilihan_sauce_detik * 1000
 const SAUCE_MIN_TRACE = 90 // di bawah ini diberi peringatan
 const SAUCE_MIN_NAO = 70
 // ID database SauceNAO yang khusus konten dewasa (H-Magazines, H-Game CG, DoujinshiDB, FAKKU, H-Misc nhentai/e-hentai, H-Anime)

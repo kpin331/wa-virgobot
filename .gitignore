@@ -18,6 +18,9 @@ cookies.txt
 ai_config.json
 *.log
 
+# Pengaturan batas bot: dibuat otomatis dari pengaturan.contoh.ini (yang ikut repo)
+pengaturan.ini
+
 # Data pemain / data pribadi
 user.json
 dataplayerjudol.json

@@ -27,10 +27,20 @@ try { qrTerminal = require('qrcode-terminal') } catch {}
 // Folder kerja selalu folder tempat virgobot.js berada (config.json, menu.jpg, meme.ttf, auth/, auth_backup/, tmp/)
 process.chdir(__dirname)
 
+// Semua batas (ukuran unduhan, antrean, cache, durasi stiker, dst.) dibaca dari pengaturan.ini lewat baca-pengaturan.js.
+// Nilai salah tidak membuat bot mati: diganti nilai bawaan dan peringatannya dicetak di bawah.
+// Kalau pengaturan.ini belum ada, file itu dibuat otomatis dari pengaturan.contoh.ini (default = perilaku lama).
+const { muatPengaturan, DEFS: PENGATURAN_DEFS } = require('./baca-pengaturan')
+const PENGATURAN = muatPengaturan()
+const BATAS = PENGATURAN.v
+for (const w of PENGATURAN.warnings) console.log(w)
+if (PENGATURAN.dibuat) console.log('📝 pengaturan.ini belum ada, dibuat otomatis dari pengaturan.contoh.ini')
+if (PENGATURAN.ada) console.log(`⚙️ pengaturan.ini dimuat: ${PENGATURAN_DEFS.length} nilai${PENGATURAN.berubah.length ? `, diubah dari bawaan: ${PENGATURAN.berubah.join(', ')}` : ' (semua nilai = bawaan)'}`)
+
 const execFileRaw = promisify(execFile)
 
 // Batas waktu perintah luar: tidak boleh melewati sisa waktu tugas antrean
-const FFMPEG_TIMEOUT_MS = 5 * 60 * 1000
+const FFMPEG_TIMEOUT_MS = BATAS.timeout_ffmpeg_menit * 60 * 1000
 const jobDeadline = new AsyncLocalStorage()
 function cmdTimeout(own) {
   const deadline = jobDeadline.getStore()
@@ -86,8 +96,8 @@ const ALLOWED_HOSTS = [
   'youtube.com', 'youtu.be', 'x.com', 'twitter.com',
   'nicovideo.jp', 'nico.ms',
 ]
-const MAX_VIDEO_MB = 100
-const MAX_AUDIO_MB = 50
+const MAX_VIDEO_MB = BATAS.video_maks_mb
+const MAX_AUDIO_MB = BATAS.audio_maks_mb
 
 // Batas durasi stiker suara (.sa .sad .sbsa .sbsad .sca .scad) dan fps stiker fokus-fps (.sad .sd .sbsad .sbsd .scad .scd)
 // disimpan di config.json lewat .setlimitsa dan .setfps
@@ -100,18 +110,19 @@ const FPS_DEFAULT = 20
 const SA_USE_SIDECAR = process.env.SA_SIDECAR !== '0'
 const SA_KEEP = process.env.SA_KEEP === '1'
 
-const S_MAX_SECONDS = 6
+const S_MAX_SECONDS = BATAS.stiker_maks_detik
 
 // Batas ukuran AKHIR (setelah EXIF) untuk SEMUA stiker animated yang dikompres: 990 KB (desimal)
 const FINAL_MAX_BYTES = 990 * 1000
 
-const SD_MAX_SECONDS = 6
-const PUDIN_MAX_SECONDS = 5 * 60
-const BURIKIN_MAX_SECONDS = 5 * 60
+const SD_MAX_SECONDS = BATAS.stiker_sd_maks_detik
+const PUDIN_MAX_SECONDS = BATAS.pudin_maks_detik
+const BURIKIN_MAX_SECONDS = BATAS.burikin_maks_detik
 
-// Kuota lunak folder tmp (bukan kuota disk Windows). Default 2 GB, bisa ditimpa lewat BOT_DISK_LIMIT_GB.
-const BOT_DISK_LIMIT_GB = Number(process.env.BOT_DISK_LIMIT_GB) > 0 ? Number(process.env.BOT_DISK_LIMIT_GB) : 2
-const BOT_DISK_LIMIT_BYTES = BOT_DISK_LIMIT_GB * 1073741824
+// Kuota lunak folder tmp (bukan kuota disk Windows). Diatur di pengaturan.ini (tmp_maks_gb).
+// Cadangan: kalau kunci itu tidak sah/tidak ada di file, env BOT_DISK_LIMIT_GB (kalau ada) dipakai.
+const BOT_DISK_LIMIT_GB = PENGATURAN.set.has('tmp_maks_gb') ? BATAS.tmp_maks_gb : (Number(process.env.BOT_DISK_LIMIT_GB) > 0 ? Number(process.env.BOT_DISK_LIMIT_GB) : BATAS.tmp_maks_gb)
+const BOT_DISK_LIMIT_BYTES = Math.floor(BOT_DISK_LIMIT_GB * 1073741824)
 // Batas CPU bot (persen dari TOTAL CPU laptop). Hanya diisi batas-ram.ps1 lewat BOT_CPU_LIMIT_PERCENT. 0 = tidak aktif.
 const BOT_CPU_LIMIT_PERCENT = (() => {
   const v = Number(process.env.BOT_CPU_LIMIT_PERCENT)
@@ -122,11 +133,11 @@ const TEST_OWNER_DIR_NAME = 'testowners'
 // Cache hasil unduhan dan hasil kompresi stiker (dibagi untuk semua chat), disimpan di tmp/cache
 const CACHE_DIR_NAME = 'cache'
 const CACHE_DIR = `tmp/${CACHE_DIR_NAME}`
-const CACHE_TTL_MS = 60 * 60 * 1000 // satu item hidup maksimal 1 jam
-const CACHE_MAX_ITEM_BYTES = 500 * 1024 * 1024 // item lebih besar dari 500 MB tidak disimpan
+const CACHE_TTL_MS = BATAS.cache_umur_menit * 60 * 1000 // satu item hidup maksimal 1 jam
+const CACHE_MAX_ITEM_BYTES = BATAS.cache_item_maks_mb * 1024 * 1024 // item lebih besar dari 500 MB tidak disimpan
 const CACHE_MAX_BYTES = Math.floor(BOT_DISK_LIMIT_BYTES / 2) // total cache selalu setengah dari kuota penyimpanan bot (BOT_DISK_LIMIT_GB)
 const CACHE_EVICT_MARGIN = 0.1 // saat cache penuh, hapus item terlama sampai ruang kosong >= ukuran item baru + 10%
-const CACHE_SWEEP_EVERY_MS = 60 * 1000 // cek item kedaluwarsa tiap 1 menit, dihapus hanya saat bot idle
+const CACHE_SWEEP_EVERY_MS = BATAS.cache_sapu_detik * 1000 // cek item kedaluwarsa tiap 1 menit, dihapus hanya saat bot idle
 
 // Hanya 1 gambar per permintaan .pin / .pixiv
 const IMG_SEARCH_COUNT = 1
@@ -134,14 +145,14 @@ const IMG_SEARCH_COUNT = 1
 const MENU_IMAGE_CANDIDATES = ['./menu.jpg', './menu.jpeg', './menu.png', './menu.webp']
 
 const PROCESSING_EMOJI = '🕐'
-const REPLY_DELAY_MIN = 1000
-const REPLY_DELAY_MAX = 2000
-const JOB_GAP_MS = 3000
-const MAX_QUEUE = 20
-const TASK_TIMEOUT_MS = 8 * 60 * 1000
-const MAX_PARALLEL = 5 // jumlah tugas yang diproses bersamaan
-const DL_TIMEOUT_MS = 5 * 60 * 1000 // batas waktu unduh yt-dlp / gallery-dl
-const TMP_MAX_AGE_MS = 30 * 60 * 1000
+const REPLY_DELAY_MIN = BATAS.jeda_balas_min_ms
+const REPLY_DELAY_MAX = BATAS.jeda_balas_maks_ms
+const JOB_GAP_MS = Math.round(BATAS.jeda_antar_tugas_detik * 1000)
+const MAX_QUEUE = BATAS.antrean_maks
+const TASK_TIMEOUT_MS = BATAS.timeout_tugas_menit * 60 * 1000
+const MAX_PARALLEL = BATAS.proses_bersamaan_maks // jumlah tugas yang diproses bersamaan
+const DL_TIMEOUT_MS = BATAS.unduh_timeout_menit * 60 * 1000 // batas waktu unduh yt-dlp / gallery-dl
+const TMP_MAX_AGE_MS = BATAS.tmp_umur_maks_menit * 60 * 1000
 
 // ===== Menu =====
 // File ini hanya memuat menu perintah inti. Menu fitur ada di masing-masing modul (menus: { <bagian>: teks | (cf) => teks }).
@@ -318,6 +329,7 @@ function releaseLock() {
 // Data pemain, mesin slot/pinjol/takdir, taruhan, dan balasan angka ada di modul/_inti/.
 // Urutan require penting: jangan ditukar.
 const intiCore = {
+  get PENGATURAN() { return PENGATURAN },
   get BANSOS_TEXT() { return BANSOS_TEXT },
   get BIO_MAX() { return BIO_MAX },
   get DEAD_TEXT() { return DEAD_TEXT },
@@ -638,10 +650,14 @@ modApi.core = {
   get PLATFORMS() { return PLATFORMS },
   get PLAY_MAX_MIN() { return PLAY_MAX_MIN },
   get PLAY_WAIT_MS() { return PLAY_WAIT_MS },
+  get PENGATURAN() { return PENGATURAN },
+  get PENGATURAN_DEFS() { return PENGATURAN_DEFS },
   get PUDIN_MAX_SECONDS() { return PUDIN_MAX_SECONDS },
   get QRSCAN_MAX_REPLY() { return QRSCAN_MAX_REPLY },
   get QRSCAN_SIZES() { return QRSCAN_SIZES },
   get QR_MAX_BYTES() { return QR_MAX_BYTES },
+  get REPLY_DELAY_MAX() { return REPLY_DELAY_MAX },
+  get REPLY_DELAY_MIN() { return REPLY_DELAY_MIN },
   get SAUCENAO_API_KEY() { return SAUCENAO_API_KEY },
   get SAUCE_WAIT_MS() { return SAUCE_WAIT_MS },
   get SA_KEEP() { return SA_KEEP },
