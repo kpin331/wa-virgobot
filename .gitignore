@@ -16,6 +16,8 @@ start.sh
 .env
 cookies.txt
 ai_config.json
+# Dibuat otomatis saat pengaturan diubah (grup, antiLink, slotMode, dll)
+config.json
 *.log
 
 # Pengaturan batas bot: dibuat otomatis dari pengaturan.contoh.ini (yang ikut repo)
