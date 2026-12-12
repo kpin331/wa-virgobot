@@ -59,6 +59,7 @@ Aturan: **lokal dulu, API opsi kedua.** Lokal tidak terpasang/gagal/dimatikan â†
    `ai_lokal = tidak` membuat bot melewati Ollama dan langsung ke Gemini. Kalau ingin Ollama tetap dicoba dulu, biarkan `ai_lokal = ya`.
 3. Jalankan ulang bot (`start.bat`), lalu tes dengan `.ai halo`. Mau memastikan key-nya dulu tanpa menjalankan bot? Jalankan `node cek-cookies.js --live` di terminal.
 4. `.aiprompt`, `.aitemp`, dan `.aiharga` tetap berlaku. Nama model Gemini diatur lewat `ai_api_model` (bukan `.aimodel`, yang khusus Ollama).
+5. Bot otomatis memakai setelan *thinking* paling rendah untuk semua model Gemini: `gemini-2.5-flash`/`flash-lite` = mati (`thinkingBudget: 0`), `gemini-2.5-pro` = 128 (minimum yang diizinkan Google), dan Gemini 3 ke atas = `minimal`/`low`. Kalau API menolak setelan itu, bot mencoba level berikutnya secara otomatis.
 
 ---
 

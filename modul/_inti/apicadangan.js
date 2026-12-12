@@ -147,6 +147,28 @@ async function chatOpenAI(o) {
   return text.trim()
 }
 
+// Setelan "thinking" paling rendah untuk model Gemini. Urutannya dari yang paling
+// agresif ke cadangan yang lebih longgar (dipakai kalau API menolak setelan pertama).
+// Google tidak menyediakan "mati penuh" untuk 2.5 Pro dan Gemini 3 ke atas.
+function thinkingOptions(model) {
+  const m = String(model || '').toLowerCase()
+  const v = m.match(/^gemini-(\d+)(?:\.(\d+))?/)
+  const major = Number(v?.[1] || 0)
+  const minor = Number(v?.[2] || 0)
+  if (major === 2 && minor === 5) {
+    return /-pro/.test(m)
+      ? [{ thinkingBudget: 128 }, { thinkingLevel: 'low' }] // 2.5 Pro: minimum 128
+      : [{ thinkingBudget: 0 }, { thinkingLevel: 'low' }] // 2.5 Flash/Flash-Lite: mati
+  }
+  if (major >= 3) {
+    // Pro dan Flash 3.7/3.8 tidak menerima "minimal".
+    return /-pro/.test(m) || /^gemini-3\.[78]-flash/.test(m)
+      ? [{ thinkingLevel: 'low' }]
+      : [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }]
+  }
+  return [] // model lama (2.0/1.5) tidak punya thinking
+}
+
 // Chat API resmi Google Gemini (bukan mode "kompatibel OpenAI").
 // o: { url, key, model, messages, temperature, maxTokens, signal }
 // url boleh kosong -> memakai alamat resmi. Kalau url sudah berisi ":generateContent", dipakai apa adanya.
@@ -163,29 +185,37 @@ async function chatGemini(o) {
   }))
   const body = { contents }
   if (system) body.systemInstruction = { parts: [{ text: system }] }
-  // "Thinking" Gemini ikut memakan jatah maxOutputTokens. Untuk 2.5 Flash dimatikan
-  // supaya jawaban singkat tidak habis untuk penalaran tersembunyi; model lain diberi
-  // ruang ekstra supaya jawaban tetap muncul.
-  const flashNoThink = /^gemini-2\.5-flash(?!-lite)/i.test(model)
-  const maxOut = flashNoThink ? o.maxTokens : Math.max(Number(o.maxTokens) || 0, 1024)
-  body.generationConfig = { temperature: o.temperature, maxOutputTokens: maxOut }
-  if (flashNoThink) body.generationConfig.thinkingConfig = { thinkingBudget: 0 }
-  let res
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
-      body: JSON.stringify(body),
-      signal: o.signal,
-    })
-  } catch (e) {
-    if (o.signal?.aborted) throw bikinGalat('API melewati batas waktu', o.key, { dibatalkan: true })
-    throw bikinGalat(`API tidak bisa dihubungi (${e.cause?.code || e.message})`, o.key)
-  }
+  // "Thinking" Gemini ikut memakan jatah maxOutputTokens. Setel ke level paling rendah
+  // untuk semua model; kalau thinking masih aktif, beri ruang token ekstra.
+  const opsi = thinkingOptions(model)
+  const maxOut = (tc) => (tc && tc.thinkingBudget === 0 ? o.maxTokens : Math.max(Number(o.maxTokens) || 0, 1024))
+  let res = null
   let data = null
-  try { data = await res.json() } catch {}
+  let det = ''
+  for (let i = 0; i <= opsi.length; i++) {
+    const tc = opsi[i]
+    const generationConfig = { temperature: o.temperature, maxOutputTokens: maxOut(tc) }
+    if (tc) generationConfig.thinkingConfig = tc
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
+        body: JSON.stringify({ ...body, generationConfig }),
+        signal: o.signal,
+      })
+    } catch (e) {
+      if (o.signal?.aborted) throw bikinGalat('API melewati batas waktu', o.key, { dibatalkan: true })
+      throw bikinGalat(`API tidak bisa dihubungi (${e.cause?.code || e.message})`, o.key)
+    }
+    data = null
+    try { data = await res.json() } catch {}
+    if (res.ok) break
+    det = data?.error?.message || data?.error || data?.message || ''
+    // Cuma coba setelan berikutnya kalau yang ditolak memang setelan thinking.
+    const teks = typeof det === 'string' ? det : JSON.stringify(det)
+    if (!tc || !/think|budget|level/i.test(teks)) break
+  }
   if (!res.ok) {
-    const det = data?.error?.message || data?.error || data?.message || ''
     throw bikinGalat(`API menolak (HTTP ${res.status}${det ? ': ' + (typeof det === 'string' ? det : JSON.stringify(det)) : ''})`, o.key)
   }
   const block = data?.promptFeedback?.blockReason
