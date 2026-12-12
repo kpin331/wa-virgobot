@@ -72,3 +72,5 @@ SOFTWARE.
 ## Catatan
 
 Pihak ketiga lain (Baileys, FFmpeg, yt-dlp, dan seterusnya) dipakai sebagai dependensi, bukan disalin ke repo ini. Kreditnya ada di bagian "Terima kasih" pada `README.md`.
+
+Bagian VirgoBot sendiri dilisensikan [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) (lihat `LICENSE`), **bukan MIT**. Notice MIT di atas hanya berlaku untuk bagian yang memang diadaptasi dari kedua proyek itu, dan tidak membuat seluruh repo menjadi MIT atau open source.

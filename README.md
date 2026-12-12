@@ -8,6 +8,7 @@
 ![Baileys](https://img.shields.io/badge/Baileys-7.0.2-25D366?logo=whatsapp&logoColor=white)
 ![Status](https://img.shields.io/badge/versi%20menu-1.2.0%20alpha-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20(utama)-0078D6?logo=windows&logoColor=white)
+![Lisensi](https://img.shields.io/badge/lisensi-PolyForm%20Noncommercial%201.0.0-blue)
 
 </div>
 
@@ -334,4 +335,17 @@ Dibangun di atas karya open source berikut:
 
 ## Lisensi
 
-Belum ada file lisensi di repo ini, sehingga hak cipta sepenuhnya dipegang pemilik repo. Tambahkan berkas `LICENSE` bila ingin mengizinkan orang lain memakai atau memodifikasi kode ini.
+VirgoBot **boleh dilihat, dipelajari, dan dipakai** untuk keperluan pribadi/nonkomersial, tetapi **tidak boleh diperjualbelikan atau diuangkan** tanpa izin tertulis dari pemilik. Lisensi resminya **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)** — teks lengkap di [`LICENSE`](LICENSE).
+
+| Status | Ketentuan |
+|---|---|
+| ✅ **Boleh** | Melihat dan mempelajari kode; menyalin, mengubah, dan membuat karya turunan untuk keperluan nonkomersial; membagikan ulang versi asli atau modifikasimu secara nonkomersial — tetap dengan `LICENSE` dan baris `Required Notice:` |
+| ❌ **Tanpa izin** | Menjual atau menyewakan; menjadikannya bagian produk/layanan berbayar; jasa pasang, jasa hosting, atau jual-beli bot; konten monetisasi (iklan, afiliasi, donasi berbayar); menghapus notice hak cipta |
+| 💬 **Komersial** | Hubungi pemilik repo lewat [GitHub](https://github.com/artallen-n) untuk meminta izin/lisensi komersial |
+
+Catatan:
+
+- Istilah "nonkomersial" mengikuti definisi resmi PolyForm: riset, belajar, eksperimen, hiburan pribadi, proyek hobi, serta pemakaian oleh lembaga nirlaba, pendidikan, dan sejenisnya.
+- PolyForm **bukan** lisensi open source menurut OSI. Repo ini *source-available*: publik supaya bisa dipelajari, bukan supaya bebas dipakai untuk bisnis.
+- Bagian yang diadaptasi dari proyek lain tetap memakai lisensinya masing-masing (MIT). Lihat [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Tabel di atas hanya ringkasan. Yang mengikat adalah teks di [`LICENSE`](LICENSE).

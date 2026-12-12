@@ -59,6 +59,7 @@ Dokumen ini untuk AI/agen pengembang (Claude Code, Codex, Cursor, dst.) yang mem
 10. **Mode slot `adaptif` jangan diubah** (fitur satir owner). Teks hasil `slotText` harus sama di semua mode supaya pemain tidak bisa menebak setelan.
 11. **Data pengguna dan rahasia jangan masuk git** (`auth/`, `auth_rusak-*`, `*.json` data, `start.bat`, `cookies.txt`, `pengaturan.ini`; lihat `.gitignore`). Kalau membuat file data baru, tambahkan ke `.gitignore`.
 12. **Hasil taruhan/animasi:** hasil ditentukan dan saldo diubah **lebih dulu**, animasi hanya menampilkan hasil final. Jangan membalik urutan ini.
+13. **Lisensi:** repo ini **bukan open source**. `LICENSE` = PolyForm Noncommercial 1.0.0 (*source-available*): orang boleh melihat, mempelajari, dan memakai secara nonkomersial, tapi **tidak boleh menjual/menguangkan** tanpa izin pemilik. Jangan mengganti `LICENSE`, menghapus baris `Required Notice:`, atau menambahkan klaim MIT untuk seluruh repo; bagian pihak ketiga tetap lisensinya sendiri (`THIRD_PARTY_NOTICES.md`).
 
 ---
 
@@ -76,6 +77,8 @@ wa-virgobot/
 ├─ start.example.sh       contoh peluncur Linux/Mac (opsi yang disengaja); start.sh TIDAK ikut repo
 ├─ restore-auth.js        pulihkan auth/ dari auth_backup/ (bot harus mati): node restore-auth.js [list|2]
 ├─ cek-cookies.js         diagnosa cookies.txt + env/API: node cek-cookies.js [file] [--fix] [--live]
+├─ LICENSE                PolyForm Noncommercial 1.0.0 (source-available, BUKAN open source; §1 butir 13)
+├─ THIRD_PARTY_NOTICES.md notice MIT untuk kode yang diadaptasi (WAudioSticker, whatsapp-figurinhas-com-som)
 ├─ modul/
 │  ├─ _inti/              MESIN BERSAMA (bukan perintah). Lihat §6.
 │  ├─ <fitur>/index.js    38 modul fitur, dimuat otomatis (unduh/ juga punya kit.js)
@@ -571,6 +574,7 @@ Jangan "diperbaiki" diam-diam tanpa diminta; laporkan atau tanyakan dulu.
 - Pesan galat modul bisa menampilkan nama perintah asli, bukan alias yang diketik pengguna.
 - Alias `.hd`/`.rembg` (`.remini`, `.nobg`, dst.) didaftarkan langsung oleh modulnya, bukan di `CMD_ALIASES`.
 - **Atribusi pihak ketiga:** `computeAudioStreamingSidecar` dan patch encode/decode stiker bersuara (`_inti/stiker.js`) serta `refreshSessions` (`_inti/infra.js`) diadaptasi dari WAudioSticker dan mengacu ke whatsapp-figurinhas-com-som (keduanya MIT). **Jangan hapus komentar atribusi di atas fungsi-fungsi itu maupun `THIRD_PARTY_NOTICES.md`**; kalau fungsinya dipindah atau ditulis ulang total, perbarui keduanya.
+- **Lisensi proyek bukan MIT:** `LICENSE` = PolyForm Noncommercial 1.0.0 (*source-available*, bukan open source OSI). Jangan mengganti `LICENSE`, menghapus baris `Required Notice:`, atau menyatakan seluruh repo open source. Hanya bagian yang memang diadaptasi dari proyek MIT yang tetap MIT.
 
 ---
 
@@ -587,4 +591,5 @@ Perbarui `AGENTS.md` **dalam commit yang sama** dengan perubahan kodenya.
 | mengubah urutan pemrosesan di `handle()` | §3 |
 | menemukan jebakan baru | §9 (catatan fitur) atau §8.2 (galat umum) |
 | menambah file data | §2, §7.3, `.gitignore` |
+| menambah/mengubah kredit atau lisensi pihak ketiga | `THIRD_PARTY_NOTICES.md`, bagian "Terima kasih" di `README.md`, §9/§11 bila menyangkut fungsi tertentu |
 | mengubah cara instalasi/pemakaian untuk pengguna | `README.md` (bukan dokumen ini) |
