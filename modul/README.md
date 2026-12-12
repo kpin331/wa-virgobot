@@ -6,7 +6,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 
 | Folder | Perintah |
 |---|---|
-| `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp |
+| `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp (Ollama lokal → API cadangan) |
 | `stiker/` | .s .sd .sa .sad .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps |
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin |
 | `unduh/` | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd (+ `kit.js`: balasan angka/pilihan) |
@@ -16,6 +16,8 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
 | `crop/` | .crop (potong gambar ke rasio bebas) |
+| `hd/` | .hd .remini .upscale .waifu2x (perbesar anime 2x; waifu2x lokal → API cadangan) |
+| `rembg/` | .rembg .removebg .nobg (hapus background; rembg lokal → API cadangan) |
 | `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot.js) |
 | `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |
 | `gacha/` | .gacha .koleksi .pajang .copot (gacha fumo; data `fumo.json`; animasi kapsul + pilihan 1x/10x) |

@@ -37,6 +37,9 @@ status.json
 *.json.tmp
 *.json.rusak-*
 
+# Program lokal (waifu2x dll.) dipasang manual, file besar
+tools/
+
 # Hasil download (foto/video pribadi)
 gallery-dl/
 

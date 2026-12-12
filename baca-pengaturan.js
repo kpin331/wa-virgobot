@@ -53,10 +53,63 @@ const DEFS = [
   // status (modul/status, mode aman)
   ['status_aman_jeda_min_detik', 5, 0, 600, false],
   ['status_aman_jeda_maks_detik', 20, 0, 600, false],
+  // gambar lokal (modul/hd, modul/rembg) dan API cadangan
+  ['hd_input_maks_px', 2560, 64, 8000, true],
+  ['hd_timeout_menit', 5, 1, 60, false],
+  ['waifu2x_noise', 1, -1, 3, true],
+  ['realcugan_noise', -1, -1, 3, true],
+  ['rembg_timeout_menit', 3, 1, 60, false],
+  ['api_timeout_detik', 60, 10, 600, false],
+  ['api_hasil_maks_mb', 40, 1, 200, true],
   // peluncur (dipakai batas-ram.ps1; di sini hanya divalidasi supaya salah ketik ketahuan)
   ['ram_maks_gb', 4, 0.5, 1024, false],
   ['cpu_maks_persen', 33, 1, 100, true],
 ]
+
+// Kunci non-angka. [kunci, bawaan, jenis, opsi, rahasia]
+//   jenis 'ya'      : ya/tidak (juga on/off, true/false, 1/0) -> boolean
+//   jenis 'teks'    : teks bebas (boleh kosong)
+//   jenis 'url'     : kosong atau diawali http:// / https://
+//   jenis 'pilihan' : salah satu dari `opsi`
+// rahasia = true: nilainya tidak pernah dicetak ke terminal/log.
+// Kunci ada tapi dikosongkan = kosong dipakai apa adanya (mis. awalan header kosong); kunci tidak ada = bawaan.
+const DEFS_TEKS = [
+  // .hd / .remini / .upscale / .waifu2x
+  ['hd_lokal', true, 'ya'],
+  ['hd_kirim_sebagai', 'dokumen', 'pilihan', ['dokumen', 'gambar']],
+  ['hd_mesin', 'waifu2x', 'pilihan', ['waifu2x', 'realcugan']],
+  ['waifu2x_perintah', '', 'teks'],
+  ['waifu2x_model', 'models-cunet', 'teks'],
+  ['waifu2x_gpu', 'auto', 'teks'],
+  ['realcugan_perintah', '', 'teks'],
+  ['realcugan_model', 'models-se', 'teks'],
+  ['realcugan_gpu', 'auto', 'teks'],
+  ['hd_api_url', '', 'url'],
+  ['hd_api_key', '', 'teks', null, true],
+  ['hd_api_key_header', 'Authorization', 'teks'],
+  ['hd_api_key_awalan', 'Bearer', 'teks'],
+  ['hd_api_field', 'image', 'teks'],
+  ['hd_api_param', '', 'teks'],
+  ['hd_api_hasil', '', 'teks'],
+  // .rembg
+  ['rembg_lokal', true, 'ya'],
+  ['rembg_perintah', '', 'teks'],
+  ['rembg_model', 'u2net', 'teks'],
+  ['rembg_api_url', '', 'url'],
+  ['rembg_api_key', '', 'teks', null, true],
+  ['rembg_api_key_header', 'Authorization', 'teks'],
+  ['rembg_api_key_awalan', 'Bearer', 'teks'],
+  ['rembg_api_field', 'image', 'teks'],
+  ['rembg_api_param', '', 'teks'],
+  ['rembg_api_hasil', '', 'teks'],
+  // .ai (API cadangan kompatibel OpenAI: /chat/completions)
+  ['ai_lokal', true, 'ya'],
+  ['ai_api_url', '', 'url'],
+  ['ai_api_key', '', 'teks', null, true],
+  ['ai_api_model', '', 'teks'],
+]
+const YA = new Set(['ya', 'y', 'on', 'true', '1', 'aktif', 'yes'])
+const TIDAK = new Set(['tidak', 'n', 'off', 'false', '0', 'nonaktif', 'no', 'skip', 'lewati'])
 
 function parseIni(text) {
   const out = new Map() // kunci -> { raw, line }
@@ -69,7 +122,9 @@ function parseIni(text) {
     const key = t.slice(0, eq).trim().toLowerCase()
     const raw = t.slice(eq + 1).replace(/[#;].*$/, '').trim() // catatan di ujung baris: `100 # ...`
     if (out.has(key)) dup.push(`baris ${i + 1}: "${key}" ditulis dua kali, yang terakhir dipakai`)
-    out.set(key, { raw, line: i + 1 })
+    // Kunci teks: catatan di ujung baris hanya dibuang bila diawali spasi (` # ...`), supaya URL/key yang berisi # atau ; tetap utuh
+    const rawTeks = t.slice(eq + 1).replace(/\s+[#;].*$/, '').trim()
+    out.set(key, { raw, rawTeks, line: i + 1 })
   })
   return { out, dup }
 }
@@ -101,7 +156,8 @@ function muatPengaturan() {
   const { out, dup } = parseIni(text)
   for (const d of dup) warnings.push(`⚠️ pengaturan.ini ${d}`)
 
-  const known = new Set(DEFS.map((d) => d[0]))
+  for (const d of DEFS_TEKS) v[d[0]] = d[1]
+  const known = new Set([...DEFS.map((d) => d[0]), ...DEFS_TEKS.map((d) => d[0])])
   for (const [k, e] of out) {
     if (!known.has(k)) warnings.push(`⚠️ pengaturan.ini baris ${e.line}: kunci "${k}" tidak dikenal (salah ketik?), diabaikan`)
   }
@@ -130,6 +186,29 @@ function muatPengaturan() {
     if (n !== def) berubah.push(`${k}=${n}`)
   }
 
+  for (const [k, def, jenis, opsi, rahasia] of DEFS_TEKS) {
+    const e = out.get(k)
+    if (!e) { if (!baru.includes(k)) warnings.push(`⚠️ pengaturan.ini: "${k}" tidak ada, memakai bawaan${rahasia ? '' : ` ${JSON.stringify(def)}`}`); continue }
+    const val = e.rawTeks
+    let hasil = val
+    let why = ''
+    if (jenis === 'ya') {
+      const l = val.toLowerCase()
+      if (YA.has(l)) hasil = true
+      else if (TIDAK.has(l)) hasil = false
+      else why = 'harus ya atau tidak'
+    } else if (jenis === 'url') {
+      if (val && !/^https?:\/\/\S+$/i.test(val)) why = 'harus diawali http:// atau https://'
+    } else if (jenis === 'pilihan') {
+      hasil = val.toLowerCase()
+      if (!opsi.includes(hasil)) why = `harus salah satu dari: ${opsi.join(', ')}`
+    }
+    if (why) { warnings.push(`⚠️ pengaturan.ini baris ${e.line}: ${k} ${rahasia ? '' : `= "${val}" `}${why}, memakai bawaan`); continue }
+    v[k] = hasil
+    set.add(k)
+    if (hasil !== def) berubah.push(rahasia ? `${k}=(diisi)` : `${k}=${hasil}`)
+  }
+
   // Pemeriksaan antar-nilai
   if (v.jeda_balas_maks_ms < v.jeda_balas_min_ms) {
     warnings.push(`⚠️ pengaturan.ini: jeda_balas_maks_ms (${v.jeda_balas_maks_ms}) lebih kecil dari jeda_balas_min_ms (${v.jeda_balas_min_ms}), keduanya memakai bawaan`)
@@ -143,4 +222,4 @@ function muatPengaturan() {
   return { v, set, warnings, berubah, file: FILE, ada: true, dibuat }
 }
 
-module.exports = { muatPengaturan, DEFS, FILE, CONTOH }
+module.exports = { muatPengaturan, DEFS, DEFS_TEKS, FILE, CONTOH }

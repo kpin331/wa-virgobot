@@ -30,7 +30,8 @@ process.chdir(__dirname)
 // Semua batas (ukuran unduhan, antrean, cache, durasi stiker, dst.) dibaca dari pengaturan.ini lewat baca-pengaturan.js.
 // Nilai salah tidak membuat bot mati: diganti nilai bawaan dan peringatannya dicetak di bawah.
 // Kalau pengaturan.ini belum ada, file itu dibuat otomatis dari pengaturan.contoh.ini (default = perilaku lama).
-const { muatPengaturan, DEFS: PENGATURAN_DEFS } = require('./baca-pengaturan')
+const { muatPengaturan, DEFS: PENGATURAN_DEFS_ANGKA, DEFS_TEKS: PENGATURAN_DEFS_TEKS } = require('./baca-pengaturan')
+const PENGATURAN_DEFS = [...PENGATURAN_DEFS_ANGKA, ...PENGATURAN_DEFS_TEKS]
 const PENGATURAN = muatPengaturan()
 const BATAS = PENGATURAN.v
 for (const w of PENGATURAN.warnings) console.log(w)

@@ -35,6 +35,15 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
 
 **File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `pengaturan.ini` (dibuat otomatis dari `pengaturan.contoh.ini`), `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik), `status.json` (setelan + hitungan fitur status; dibuat otomatis saat pertama kali diubah/ada status diproses). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
 
+### Gambar lokal & API cadangan (`.hd`, `.rembg`, `.ai`)
+
+Aturan: **lokal dulu, API opsi kedua.** Lokal tidak terpasang/gagal/dimatikan → otomatis ke API (kalau diisi). Semua diatur di `pengaturan.ini` bagian `[gambar]` dan `[ai]`; `hd_lokal`, `rembg_lokal`, `ai_lokal` = `tidak` melewati lokal. Mesin API ada di `modul/_inti/apicadangan.js`, pencari program di `modul/_inti/cariprogram.js`.
+
+- **`.hd`** (alias `.remini .upscale .waifu2x`): 2x, mesin dipilih lewat `hd_mesin` = `waifu2x` atau `realcugan` (satu saja yang dipakai), input maks `hd_input_maks_px` (bawaan 2560). Real-CUGAN: rilis <https://github.com/nihui/realcugan-ncnn-vulkan/releases> → `tools/realcugan/`. waifu2x: Unduh rilis Windows dari <https://github.com/nihui/waifu2x-ncnn-vulkan/releases>, ekstrak ke `tools/waifu2x/` (harus ada `waifu2x-ncnn-vulkan.exe` + folder `models-cunet`). Tanpa GPU Vulkan: `waifu2x_gpu = -1` (CPU, lambat).
+- **`.rembg`** (alias `.removebg .nobg`): `pip install "rembg[cli]" onnxruntime`; model diunduh otomatis saat pemakaian pertama.
+- **`.ai`**: Ollama dulu; cadangan = API kompatibel OpenAI (`ai_api_url`, `ai_api_key`, `ai_api_model`).
+- **API gambar**: POST multipart; hasil boleh gambar langsung, atau JSON berisi link/base64 (otomatis, atau tunjuk `*_api_hasil`). API yang harus polling (async) belum didukung. Key tidak pernah dicetak ke log/pesan.
+
 ---
 
 ## 1. Peta folder & file

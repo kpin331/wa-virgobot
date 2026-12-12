@@ -1,4 +1,5 @@
-// modul/ai.js — .ai: tanya AI lokal lewat Ollama (tanpa ingatan, 1 proses = 1 jawaban)
+// modul/ai.js — .ai: tanya AI (tanpa ingatan, 1 proses = 1 jawaban). Urutan: Ollama lokal dulu, API cadangan kedua (ai_api_* di pengaturan.ini;
+// ai_lokal = tidak melewati Ollama)
 // Aturan:
 //  - hanya pemain terdaftar; pemain sudahmati ditolak
 //  - GLOBAL hanya 1 proses AI pada satu waktu (yang lain ditolak, tidak diantre)
@@ -6,6 +7,8 @@
 //  - biaya dipotong lewat wager.lock; kalau AI gagal/timeout biaya dikembalikan (refund)
 //    dan kalau bot crash di tengah proses, taruhan.json merefundnya saat bot start lagi
 //  - model, system prompt, harga, dan temperature diatur owner, disimpan di ai_config.json
+const { chatOpenAI, bersih } = require('../_inti/apicadangan')
+
 module.exports = (api) => {
   const { wager, playerSelf, pinjolSettle, pinjolTail, judolGet, rp, THIN, log, NEED_DAFTAR, DEAD_TEXT, makeJsonStore, parseAmount, WALLET_MAX } = api
 
@@ -95,39 +98,62 @@ module.exports = (api) => {
         if (!r.ok) return reply('❌ Biaya tidak bisa diproses, coba lagi.' + pinjolTail(pr))
         holdId = r.id
       }
-      const timer = setTimeout(() => ctrl.abort(), cf.timeoutSec * 1000)
+      // URUTAN: (1) Ollama lokal -> (2) API cadangan (ai_api_* di pengaturan.ini). Biaya hanya terpakai kalau salah satunya menjawab.
+      const B = api.core.PENGATURAN.v
       const t0 = Date.now()
       let text = ''
-      try {
-        const data = await ollama(cf, '/api/chat', {
-          model: cf.model,
-          stream: false,
-          keep_alive: '10m',
-          messages: [{ role: 'system', content: cf.prompt }, { role: 'user', content: q }], // tidak ada riwayat: 1 proses 1 jawaban
-          options: { num_predict: cf.maxTokens, temperature: cf.temperature },
-        }, ctrl)
-        text = String(data?.message?.content || '').trim()
-      } catch (e) {
-        if (holdId) { wager.refund(holdId); holdId = null }
-        const why = ctrl.signal.aborted ? (api.isShuttingDown() ? 'bot sedang dimatikan' : `melewati batas waktu ${cf.timeoutSec} detik`)
-          : /fetch failed|ECONNREFUSED/i.test(String(e.message) + String(e.cause?.code || '')) ? 'Ollama tidak bisa dihubungi'
-          : e.status === 404 ? `model *${cf.model}* tidak ditemukan di Ollama`
-          : String(e.message).split('\n')[0].slice(0, 120)
-        log(`⚠️ .ai gagal (${me.key}): ${why}`)
-        return reply(`❌ AI gagal menjawab: ${why}.\n💰 Biayamu dikembalikan.` + pinjolTail(pr))
-      } finally { clearTimeout(timer) }
+      let via = ''
+      const gagal = [] // alasan tiap tahap yang gagal
+      if (B.ai_lokal) {
+        const timer = setTimeout(() => ctrl.abort(), cf.timeoutSec * 1000)
+        try {
+          const data = await ollama(cf, '/api/chat', {
+            model: cf.model,
+            stream: false,
+            keep_alive: '10m',
+            messages: [{ role: 'system', content: cf.prompt }, { role: 'user', content: q }], // tidak ada riwayat: 1 proses 1 jawaban
+            options: { num_predict: cf.maxTokens, temperature: cf.temperature },
+          }, ctrl)
+          text = String(data?.message?.content || '').trim()
+          if (text) via = 'lokal'; else gagal.push('lokal memberi jawaban kosong')
+        } catch (e) {
+          gagal.push(ctrl.signal.aborted ? (api.isShuttingDown() ? 'bot sedang dimatikan' : `Ollama melewati batas waktu ${cf.timeoutSec} detik`)
+            : /fetch failed|ECONNREFUSED/i.test(String(e.message) + String(e.cause?.code || '')) ? 'Ollama tidak bisa dihubungi'
+            : e.status === 404 ? `model *${cf.model}* tidak ditemukan di Ollama`
+            : String(e.message).split('\n')[0].slice(0, 120))
+        } finally { clearTimeout(timer) }
+      } else gagal.push('lokal dimatikan (ai_lokal = tidak)')
+
+      if (!text && B.ai_api_url && !api.isShuttingDown()) {
+        if (B.ai_lokal) log(`⚠️ .ai lokal gagal (${gagal[gagal.length - 1]}), pindah ke API`)
+        const ctrl2 = new AbortController()
+        running.ctrl = ctrl2
+        const timer2 = setTimeout(() => ctrl2.abort(), B.api_timeout_detik * 1000)
+        try {
+          text = await chatOpenAI({
+            url: B.ai_api_url, key: B.ai_api_key, model: B.ai_api_model,
+            messages: [{ role: 'system', content: cf.prompt }, { role: 'user', content: q }],
+            temperature: cf.temperature, maxTokens: cf.maxTokens, signal: ctrl2.signal,
+          })
+          if (text) via = 'API'; else gagal.push('API memberi jawaban kosong')
+        } catch (e) {
+          gagal.push(ctrl2.signal.aborted && api.isShuttingDown() ? 'bot sedang dimatikan' : `API: ${bersih(e.message, B.ai_api_key)}`)
+        } finally { clearTimeout(timer2) }
+      } else if (!text && !B.ai_api_url) gagal.push('API cadangan belum diisi')
 
       if (!text) {
         if (holdId) { wager.refund(holdId); holdId = null }
-        return reply('❌ AI memberi jawaban kosong. Biayamu dikembalikan, coba tanya dengan kalimat lain.' + pinjolTail(pr))
+        const why = gagal.join('; ')
+        log(`⚠️ .ai gagal (${me.key}): ${why}`)
+        return reply(`❌ AI gagal menjawab: ${why}.\n💰 Biayamu dikembalikan.` + pinjolTail(pr))
       }
       if (holdId) { wager.pay(holdId, 0); holdId = null } // jawaban sudah ada: biaya resmi terpakai
       if (text.length > ANSWER_MAX) text = text.slice(0, ANSWER_MAX).trimEnd() + '…'
       const sec = ((Date.now() - t0) / 1000).toFixed(1)
-      log(`🤖 .ai ${me.key} model=${cf.model} temp=${cf.temperature} ${sec}s ${text.length} karakter`)
+      log(`🤖 .ai ${me.key} via=${via} model=${via === 'API' ? B.ai_api_model : cf.model} temp=${cf.temperature} ${sec}s ${text.length} karakter`)
       const saldo = cf.price > 0 ? `\n💰 -${rp(cf.price)} • sisa ${rp(me.rec.wallet)}` : ''
       // Jawaban langsung tampil tanpa header/nama model; info kecepatan & saldo di bawah.
-      return reply(`${text}\n${THIN}\n⏱️ ${sec} dtk${saldo}` + pinjolTail(pr))
+      return reply(`${text}\n${THIN}\n⏱️ ${sec} dtk${via === 'API' ? ' • via API' : ''}${saldo}` + pinjolTail(pr))
     } finally {
       if (holdId) { try { wager.refund(holdId) } catch {} } // jaring pengaman kalau ada error tak terduga
       running = null
