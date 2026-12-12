@@ -8,6 +8,7 @@ node_modules/
 # Sesi WhatsApp = kunci login bot. Kalau bocor, orang bisa pakai bot kamu.
 auth/
 auth_backup/
+auth_rusak-*/
 tmp/
 
 # Kredensial & pengaturan pribadi
@@ -19,6 +20,9 @@ ai_config.json
 # Dibuat otomatis saat pengaturan diubah (grup, antiLink, slotMode, dll)
 config.json
 *.log
+
+# Kunci satu-instance (dibuat otomatis saat bot jalan)
+bot.lock
 
 # Pengaturan batas bot: dibuat otomatis dari pengaturan.contoh.ini (yang ikut repo)
 pengaturan.ini
