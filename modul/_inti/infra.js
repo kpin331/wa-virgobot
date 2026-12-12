@@ -48,6 +48,10 @@ const msgRetryCounterCache = {
   flushAll: () => retryStore.clear(),
 }
 
+// Atribusi: logika penyegaran sesi ini (cache per-JID dengan TTL, groupMetadata 2,5 dtk, maks 32 peserta,
+// assertSessions 4 dtk, jeda ulang 15 dtk) diadaptasi dari refreshSignalSessionBeforeSend di WAudioSticker
+// (t6mas, MIT): https://github.com/t6mas/WAudioSticker (node_engine/main.js). Lihat THIRD_PARTY_NOTICES.md.
+// Perbedaan: assertSessions(jids, false) agar sesi sehat tidak ditimpa (mencegah "Bad MAC"), TTL 5 menit.
 const sessionRefresh = new Map()
 async function refreshSessions(sock, jid) {
   if (!SIGNAL_REFRESH || typeof sock.assertSessions !== 'function' || !jid) return

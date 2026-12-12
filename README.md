@@ -328,6 +328,8 @@ Dibangun di atas karya open source berikut:
 - [waifu2x-ncnn-vulkan](https://github.com/nihui/waifu2x-ncnn-vulkan) dan [Real-CUGAN ncnn-vulkan](https://github.com/nihui/realcugan-ncnn-vulkan) — perbesar gambar
 - [rembg](https://github.com/danielgatis/rembg) — hapus background
 - [Ollama](https://ollama.com) — AI lokal
+- [WAudioSticker](https://github.com/t6mas/WAudioSticker) (t6mas, MIT) — referensi untuk perhitungan `streamingSidecar` stiker bersuara dan penyegaran sesi Signal sebelum kirim
+- [whatsapp-figurinhas-com-som](https://github.com/coelhobugado/whatsapp-figurinhas-com-som) (Gabriel Fonseca Silva, MIT) — referensi protokol stiker bersuara, pendekatan patch encode/decode protobuf (field 134), dan validasi hash sidecar. Rincian atribusi di [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 - [node-webpmux](https://github.com/ApeironTsuka/node-webpmux), [Jimp](https://github.com/jimp-dev/jimp), [jsQR](https://github.com/cozmo/jsQR), [qrcode](https://github.com/soldair/node-qrcode), [pino](https://github.com/pinojs/pino)
 
 ## Lisensi

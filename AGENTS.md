@@ -570,6 +570,7 @@ Jangan "diperbaiki" diam-diam tanpa diminta; laporkan atau tanyakan dulu.
 - **Ambang "semua spin menang" slot tidak seragam di komentar kode:** `virgobot.js` menulis ≥ ~320,5, `_inti/slot.js` menyebut seri hilang di ~320,51, dan `judi/index.js` memakai konstanta `SLOT_RTP_FULLWIN = 320.6`. Perilaku nyata mengikuti `slot.js` (tabel dijepit); seragamkan komentar bila menyentuh area ini.
 - Pesan galat modul bisa menampilkan nama perintah asli, bukan alias yang diketik pengguna.
 - Alias `.hd`/`.rembg` (`.remini`, `.nobg`, dst.) didaftarkan langsung oleh modulnya, bukan di `CMD_ALIASES`.
+- **Atribusi pihak ketiga:** `computeAudioStreamingSidecar` dan patch encode/decode stiker bersuara (`_inti/stiker.js`) serta `refreshSessions` (`_inti/infra.js`) diadaptasi dari WAudioSticker dan mengacu ke whatsapp-figurinhas-com-som (keduanya MIT). **Jangan hapus komentar atribusi di atas fungsi-fungsi itu maupun `THIRD_PARTY_NOTICES.md`**; kalau fungsinya dipindah atau ditulis ulang total, perbarui keduanya.
 
 ---
 

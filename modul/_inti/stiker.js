@@ -4,6 +4,9 @@
 module.exports = (core) => {
 const { FFMPEG_TIMEOUT_MS, FINAL_MAX_BYTES, Reader, SA_USE_SIDECAR, Writer, cmdTimeout, crypto, downloadMediaMessage, execFileP, fs, loadConf, log, pino, prepareWAMessageMedia, proto, secs, spawn, webpmux } = core
 // ===== Patch protobuf stiker audio (encode) =====
+// Atribusi: pendekatan menimpa proto.Message.encode untuk menyisipkan envelope field 134 (134 -> 1 -> 26 -> 26)
+// mengacu pada coelhobugado/whatsapp-figurinhas-com-som (Gabriel Fonseca Silva, MIT), src/sound-sticker.ts.
+// Kode di bawah ditulis sendiri dengan Writer Baileys. Lihat THIRD_PARTY_NOTICES.md.
 const origEncode = proto.Message.encode
 proto.Message.encode = function (message, writer) {
   const sticker = message && message.stickerMessage
@@ -32,6 +35,8 @@ proto.Message.encode = function (message, writer) {
 // Baileys 7 tidak men-decode field 134, jadi audioMessage hilang dari stiker masuk.
 // Patch ini membaca field 134 secara manual (kebalikan dari patch encode di atas).
 
+// Atribusi: ide membaca envelope 134 secara manual lewat patch proto.Message.decode, serta nama helper `fieldBytes`,
+// mengacu pada coelhobugado/whatsapp-figurinhas-com-som (MIT), src/sound-sticker.ts. Implementasinya memakai Reader Baileys.
 // Ambil isi field wire-type-2 pertama dengan nomor tertentu
 function fieldBytes(buf, num) {
   const r = new Reader(buf)
@@ -637,6 +642,11 @@ async function makeSadWebp(input, output, duration, srcFps, vfMaker = makeVF, du
 }
 
 // ===== Stiker suara =====
+// Atribusi: struktur fungsi ini (urutan langkah, nama variabel, loop chunk 64 KiB) diadaptasi dari
+// computeAudioStreamingSidecar di WAudioSticker (t6mas, MIT): https://github.com/t6mas/WAudioSticker (node_engine/main.js).
+// Protokol stiker bersuara dan ide memvalidasi hash file terenkripsi (fileEncSha256) sebelum memakai sidecar mengacu pada
+// coelhobugado/whatsapp-figurinhas-com-som (Gabriel Fonseca Silva, MIT), src/sound-sticker.ts. Lihat THIRD_PARTY_NOTICES.md.
+// Tambahan di sini: HKDF bawaan Node.
 function computeAudioStreamingSidecar(plain, mediaKey, expectedEncSha256) {
   const expanded = Buffer.from(crypto.hkdfSync('sha256', Buffer.from(mediaKey), Buffer.alloc(0), 'WhatsApp Audio Keys', 112))
   const iv = expanded.subarray(0, 16)
