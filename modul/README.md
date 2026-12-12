@@ -16,7 +16,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 | `sistem/` | .ping .info .dlplatformcepat |
 | `alat/` | .qr .qrscan |
 | `crop/` | .crop (potong gambar ke rasio bebas) |
-| `hd/` | .hd .remini .upscale .waifu2x (perbesar anime 2x; waifu2x lokal → API cadangan) |
+| `hd/` | .hd .remini .upscale .waifu2x (perbesar anime sesuai `hd_skala`, bawaan 2x; waifu2x lokal → API cadangan) |
 | `rembg/` | .rembg .removebg .nobg (hapus background; rembg lokal → API cadangan) |
 | `afk/` | .afk (pengecekan AFK saat pesan masuk masih di virgobot.js) |
 | `balap/` | .balap .balapkuda .balapuma (balap kuda, hanya grup, taruhan lewat `api.wager`) |

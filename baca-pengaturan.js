@@ -54,6 +54,7 @@ const DEFS = [
   ['status_aman_jeda_min_detik', 5, 0, 600, false],
   ['status_aman_jeda_maks_detik', 20, 0, 600, false],
   // gambar lokal (modul/hd, modul/rembg) dan API cadangan
+  ['hd_skala', 2, 2, 4, true],
   ['hd_input_maks_px', 2560, 64, 8000, true],
   ['hd_timeout_menit', 5, 1, 60, false],
   ['waifu2x_noise', 1, -1, 3, true],
