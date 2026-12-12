@@ -1,5 +1,5 @@
 // modul/ai.js — .ai: tanya AI (tanpa ingatan, 1 proses = 1 jawaban). Urutan: Ollama lokal dulu, API cadangan kedua (ai_api_* di pengaturan.ini;
-// ai_lokal = tidak melewati Ollama)
+// ai_lokal = tidak melewati Ollama; ai_api_provider = openai atau gemini)
 // Aturan:
 //  - hanya pemain terdaftar; pemain sudahmati ditolak
 //  - GLOBAL hanya 1 proses AI pada satu waktu (yang lain ditolak, tidak diantre)
@@ -7,7 +7,7 @@
 //  - biaya dipotong lewat wager.lock; kalau AI gagal/timeout biaya dikembalikan (refund)
 //    dan kalau bot crash di tengah proses, taruhan.json merefundnya saat bot start lagi
 //  - model, system prompt, harga, dan temperature diatur owner, disimpan di ai_config.json
-const { chatOpenAI, bersih } = require('../_inti/apicadangan')
+const { chatOpenAI, chatGemini, bersih } = require('../_inti/apicadangan')
 
 module.exports = (api) => {
   const { wager, playerSelf, pinjolSettle, pinjolTail, judolGet, rp, THIN, log, NEED_DAFTAR, DEAD_TEXT, makeJsonStore, parseAmount, WALLET_MAX } = api
@@ -80,7 +80,7 @@ module.exports = (api) => {
     const cf = cfg()
     let q = String(arg || '').trim()
     if (!q) q = quotedText(m) // .ai tanpa teks + reply pesan = pertanyaannya isi pesan yang di-reply
-    if (!q) return reply(`🤖 *AI LOKAL*\n${THIN}\nGunakan: *.ai <pertanyaan>*\nBisa juga reply pesan lalu ketik *.ai*\n💰 Biaya: ${rp(cf.price)} per pertanyaan (dikembalikan kalau AI gagal)\n🧠 Tanpa ingatan: tiap pertanyaan berdiri sendiri.\n⏳ AI hanya melayani 1 orang pada satu waktu.`)
+    if (!q) return reply(`🤖 *TANYA AI*\n${THIN}\nGunakan: *.ai <pertanyaan>*\nBisa juga reply pesan lalu ketik *.ai*\n💰 Biaya: ${rp(cf.price)} per pertanyaan (dikembalikan kalau AI gagal)\n🧠 Tanpa ingatan: tiap pertanyaan berdiri sendiri.\n⏳ AI hanya melayani 1 orang pada satu waktu.`)
     if (q.length > Q_MAX) return reply(`❌ Pertanyaan terlalu panjang (${q.length} karakter). Maksimal ${Q_MAX}.`)
     if (running) return reply('⏳ AI sedang memproses pertanyaan lain. Coba lagi sebentar lagi (saldomu tidak dipotong).')
 
@@ -124,22 +124,28 @@ module.exports = (api) => {
         } finally { clearTimeout(timer) }
       } else gagal.push('lokal dimatikan (ai_lokal = tidak)')
 
-      if (!text && B.ai_api_url && !api.isShuttingDown()) {
-        if (B.ai_lokal) log(`⚠️ .ai lokal gagal (${gagal[gagal.length - 1]}), pindah ke API`)
+      const provider = B.ai_api_provider === 'gemini' ? 'gemini' : 'openai'
+      const apiLabel = provider === 'gemini' ? 'Gemini' : 'API'
+      const adaApi = provider === 'gemini' ? !!B.ai_api_key : !!B.ai_api_url // Gemini cukup key; OpenAI butuh URL
+      if (!text && adaApi && !api.isShuttingDown()) {
+        if (B.ai_lokal) log(`⚠️ .ai lokal gagal (${gagal[gagal.length - 1]}), pindah ke ${apiLabel}`)
         const ctrl2 = new AbortController()
         running.ctrl = ctrl2
         const timer2 = setTimeout(() => ctrl2.abort(), B.api_timeout_detik * 1000)
         try {
-          text = await chatOpenAI({
+          const o = {
             url: B.ai_api_url, key: B.ai_api_key, model: B.ai_api_model,
             messages: [{ role: 'system', content: cf.prompt }, { role: 'user', content: q }],
             temperature: cf.temperature, maxTokens: cf.maxTokens, signal: ctrl2.signal,
-          })
-          if (text) via = 'API'; else gagal.push('API memberi jawaban kosong')
+          }
+          text = provider === 'gemini' ? await chatGemini(o) : await chatOpenAI(o)
+          if (text) via = apiLabel; else gagal.push(`${apiLabel} memberi jawaban kosong`)
         } catch (e) {
-          gagal.push(ctrl2.signal.aborted && api.isShuttingDown() ? 'bot sedang dimatikan' : `API: ${bersih(e.message, B.ai_api_key)}`)
+          gagal.push(ctrl2.signal.aborted && api.isShuttingDown() ? 'bot sedang dimatikan' : `${apiLabel}: ${bersih(e.message, B.ai_api_key)}`)
         } finally { clearTimeout(timer2) }
-      } else if (!text && !B.ai_api_url) gagal.push('API cadangan belum diisi')
+      } else if (!text) {
+        gagal.push(provider === 'gemini' ? 'kunci Gemini (ai_api_key) belum diisi' : 'API cadangan belum diisi')
+      }
 
       if (!text) {
         if (holdId) { wager.refund(holdId); holdId = null }
@@ -150,10 +156,10 @@ module.exports = (api) => {
       if (holdId) { wager.pay(holdId, 0); holdId = null } // jawaban sudah ada: biaya resmi terpakai
       if (text.length > ANSWER_MAX) text = text.slice(0, ANSWER_MAX).trimEnd() + '…'
       const sec = ((Date.now() - t0) / 1000).toFixed(1)
-      log(`🤖 .ai ${me.key} via=${via} model=${via === 'API' ? B.ai_api_model : cf.model} temp=${cf.temperature} ${sec}s ${text.length} karakter`)
+      log(`🤖 .ai ${me.key} via=${via} model=${via === 'lokal' ? cf.model : B.ai_api_model} temp=${cf.temperature} ${sec}s ${text.length} karakter`)
       const saldo = cf.price > 0 ? `\n💰 -${rp(cf.price)} • sisa ${rp(me.rec.wallet)}` : ''
       // Jawaban langsung tampil tanpa header/nama model; info kecepatan & saldo di bawah.
-      return reply(`${text}\n${THIN}\n⏱️ ${sec} dtk${via === 'API' ? ' • via API' : ''}${saldo}` + pinjolTail(pr))
+      return reply(`${text}\n${THIN}\n⏱️ ${sec} dtk${via !== 'lokal' ? ` • via ${via}` : ''}${saldo}` + pinjolTail(pr))
     } finally {
       if (holdId) { try { wager.refund(holdId) } catch {} } // jaring pengaman kalau ada error tak terduga
       running = null
@@ -227,7 +233,7 @@ module.exports = (api) => {
     name: 'ai',
     menuOrder: 40,
     menus: {
-      hiburan: `▸ *.ai <pertanyaan>* — tanya AI lokal (berbayar wallet, tanpa ingatan)`,
+      hiburan: `▸ *.ai <pertanyaan>* — tanya AI lokal/API (berbayar wallet, tanpa ingatan)`,
       pengaturan: `▸ *.aimodel [nama]* — lihat/ganti model Ollama (owner)
 ▸ *.aiprompt [teks/reset]* — lihat/ganti system prompt (owner)
 ▸ *.aiharga [jumlah]* — lihat/ganti biaya (owner)

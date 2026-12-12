@@ -4,6 +4,7 @@
 // Key API TIDAK pernah dimasukkan ke pesan galat (lihat `bersih`).
 
 const DEFAULT_MAKS_HASIL = 40 * 1024 * 1024 // batas ukuran gambar hasil API bawaan (byte); pemanggil boleh mengirim o.maksHasil
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta' // alamat resmi Gemini bila ai_api_url dikosongkan
 
 const isImg = (b) => {
   if (!b || b.length < 12) return null
@@ -146,4 +147,55 @@ async function chatOpenAI(o) {
   return text.trim()
 }
 
-module.exports = { postGambar, chatOpenAI, isImg, bersih, parseParam, cariGambar }
+// Chat API resmi Google Gemini (bukan mode "kompatibel OpenAI").
+// o: { url, key, model, messages, temperature, maxTokens, signal }
+// url boleh kosong -> memakai alamat resmi. Kalau url sudah berisi ":generateContent", dipakai apa adanya.
+async function chatGemini(o) {
+  if (!o.key) throw bikinGalat('kunci Gemini (ai_api_key) belum diisi', o.key, { kode: 'kosong' })
+  if (!o.model) throw bikinGalat('ai_api_model belum diisi (contoh: gemini-2.5-flash)', o.key, { kode: 'kosong' })
+  const model = String(o.model).trim().replace(/^models\//, '')
+  const base = String(o.url || GEMINI_BASE).replace(/\/+$/, '')
+  const url = /:generateContent\/?$/i.test(base) ? base : `${base}/models/${encodeURIComponent(model)}:generateContent`
+  const system = (o.messages || []).filter((m) => m.role === 'system').map((m) => String(m.content || '')).join('\n\n').trim()
+  const contents = (o.messages || []).filter((m) => m.role !== 'system').map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: String(m.content || '') }],
+  }))
+  const body = { contents }
+  if (system) body.systemInstruction = { parts: [{ text: system }] }
+  // "Thinking" Gemini ikut memakan jatah maxOutputTokens. Untuk 2.5 Flash dimatikan
+  // supaya jawaban singkat tidak habis untuk penalaran tersembunyi; model lain diberi
+  // ruang ekstra supaya jawaban tetap muncul.
+  const flashNoThink = /^gemini-2\.5-flash(?!-lite)/i.test(model)
+  const maxOut = flashNoThink ? o.maxTokens : Math.max(Number(o.maxTokens) || 0, 1024)
+  body.generationConfig = { temperature: o.temperature, maxOutputTokens: maxOut }
+  if (flashNoThink) body.generationConfig.thinkingConfig = { thinkingBudget: 0 }
+  let res
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
+      body: JSON.stringify(body),
+      signal: o.signal,
+    })
+  } catch (e) {
+    if (o.signal?.aborted) throw bikinGalat('API melewati batas waktu', o.key, { dibatalkan: true })
+    throw bikinGalat(`API tidak bisa dihubungi (${e.cause?.code || e.message})`, o.key)
+  }
+  let data = null
+  try { data = await res.json() } catch {}
+  if (!res.ok) {
+    const det = data?.error?.message || data?.error || data?.message || ''
+    throw bikinGalat(`API menolak (HTTP ${res.status}${det ? ': ' + (typeof det === 'string' ? det : JSON.stringify(det)) : ''})`, o.key)
+  }
+  const block = data?.promptFeedback?.blockReason
+  if (block) throw bikinGalat(`Gemini menolak menjawab (${block})`, o.key)
+  const cand = data?.candidates?.[0]
+  const text = (cand?.content?.parts || []).filter((p) => p && !p.thought).map((p) => p.text || '').join('').trim()
+  if (!text && cand?.finishReason && cand.finishReason !== 'STOP') {
+    throw bikinGalat(`Gemini berhenti tanpa jawaban (${cand.finishReason})`, o.key)
+  }
+  return text
+}
+
+module.exports = { postGambar, chatOpenAI, chatGemini, isImg, bersih, parseParam, cariGambar }

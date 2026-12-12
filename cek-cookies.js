@@ -6,7 +6,7 @@
 //   node cek-cookies.js                          -> file dari GDL_COOKIES / cookies.txt
 //   node cek-cookies.js C:\stickerbot\cookies.txt
 //   node cek-cookies.js cookies.txt --fix        -> rapikan (cadangan dibuat dulu)
-//   node cek-cookies.js cookies.txt --live       -> tes sungguhan ke SauceNAO, Pixiv, Ollama
+//   node cek-cookies.js cookies.txt --live       -> tes sungguhan ke SauceNAO, Pixiv, Ollama, Gemini
 //
 // Nilai rahasia (cookie, API key, nomor) TIDAK pernah dicetak utuh: hanya awalan/akhiran
 // dan panjangnya, supaya aman ditempel ke chat/tiket bantuan.
@@ -50,6 +50,11 @@ const envSource = parseEnvSources()
 const fromFiles = envSource.values
 const envVal = (k) => String(process.env[k] ?? fromFiles[k] ?? '').trim()
 const hasEnvSource = envSource.files.length > 0
+
+// Pengaturan bot (pengaturan.ini). Kalau gagal dibaca, tetap jalan dengan nilai kosong.
+let peng = {}
+try { peng = require('./baca-pengaturan').muatPengaturan().v } catch {}
+const aiProvider = peng.ai_api_provider === 'gemini' ? 'gemini' : 'openai'
 
 const mask = (s, keep = 4) => (s.length <= keep * 2 ? '*'.repeat(s.length) : s.slice(0, keep) + '…' + s.slice(-keep))
 
@@ -119,8 +124,13 @@ function checkCredentials() {
   const cfgPath = 'ai_config.json'
   try {
     const ai = JSON.parse(fs.readFileSync(cfgPath, 'utf8'))
-    if (ai.model) lines.push(`   .ai model        : ${ai.model} (butuh Ollama, cek dengan --live)`)
+    if (ai.model) lines.push(`   .ai model lokal  : ${ai.model} (Ollama, cek dengan --live)`)
   } catch {}
+  lines.push(`   .ai API          : ${aiProvider}${peng.ai_api_model ? ` (${peng.ai_api_model})` : ' (ai_api_model kosong)'}`)
+  if (aiProvider === 'gemini') {
+    const gk = String(peng.ai_api_key || '')
+    lines.push(`   ai_api_key       : ${gk ? `ada (${mask(gk)}, ${gk.length} karakter)` : 'kosong (Gemini belum bisa dipakai)'}`)
+  }
 
   console.log(lines.join('\n'))
 }
@@ -265,6 +275,24 @@ async function checkLive() {
     else console.log(`   Ollama   : ✅ jalan (${models.length} model${aiModel ? ', ' + aiModel + ' ada' : ''})`)
   } catch (e) {
     warns.push('Ollama tidak terdeteksi di 127.0.0.1:11434 (opsional, hanya untuk .ai).')
+  }
+
+  if (aiProvider === 'gemini') {
+    const key = String(peng.ai_api_key || '')
+    if (!key) {
+      console.log('   Gemini   : dilewati (ai_api_key kosong)')
+    } else {
+      try {
+        const { chatGemini } = require('./modul/_inti/apicadangan')
+        const text = await chatGemini({
+          url: peng.ai_api_url, key, model: peng.ai_api_model,
+          messages: [{ role: 'user', content: 'Balas satu kata: ok' }], temperature: 0, maxTokens: 16,
+        })
+        console.log(`   Gemini   : ✅ key diterima${text ? ` (jawaban: ${text.replace(/\s+/g, ' ').slice(0, 40)})` : ''}`)
+      } catch (e) {
+        warns.push('Gemini gagal: ' + String(e.message).split(key).join('***').split('\n')[0])
+      }
+    }
   }
 }
 

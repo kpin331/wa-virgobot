@@ -102,8 +102,9 @@ const DEFS_TEKS = [
   ['rembg_api_field', 'image', 'teks'],
   ['rembg_api_param', '', 'teks'],
   ['rembg_api_hasil', '', 'teks'],
-  // .ai (API cadangan kompatibel OpenAI: /chat/completions)
+  // .ai (API cadangan: openai = kompatibel /chat/completions, gemini = API resmi Google)
   ['ai_lokal', true, 'ya'],
+  ['ai_api_provider', 'openai', 'pilihan', ['openai', 'gemini']],
   ['ai_api_url', '', 'url'],
   ['ai_api_key', '', 'teks', null, true],
   ['ai_api_model', '', 'teks'],

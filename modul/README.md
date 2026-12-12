@@ -6,7 +6,7 @@ Bot memuat otomatis: `modul/<nama>/index.js` (gaya folder). Nama berawalan `_` d
 
 | Folder | Perintah |
 |---|---|
-| `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp (Ollama lokal → API cadangan) |
+| `ai/` | .ai .aimodel .aiprompt .aiharga .aitemp (Ollama lokal → API cadangan: OpenAI/Gemini) |
 | `stiker/` | .s .sd .sa .sad .sbs* .sc* .smeme .smemed .swm .setpack .setauthor .setlimitsa .setfps |
 | `konversi/` | .toimg .togif .tovid .tomp3 .pudin .burikin |
 | `unduh/` | .dl .dla .play .spotify .nndsearch .sauce .del .fb .ig .yt .tt .x .twitter .nnd (+ `kit.js`: balasan angka/pilihan) |

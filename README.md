@@ -31,7 +31,7 @@ Dokumen ini = peta supaya tidak perlu membaca ulang semua file. Nomor baris seng
    - Bisa dipaksa tanpa prompt lewat env `LOGIN_MODE=qr` atau `LOGIN_MODE=kode`.
 4. Folder **`auth/`** dibuat otomatis dan menyimpan sesi login. **Jangan di-commit atau dibagikan** — siapa pun yang punya folder ini bisa memakai bot.
 5. Menghentikan bot: `Ctrl+C` atau tutup jendela. Kalau bot mati paksa lalu muncul `Bot sudah berjalan (PID …)`, hapus `bot.lock`.
-6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, dan Ollama.
+6. **Diagnosa cookie & kredensial:** `node cek-cookies.js` membaca `GDL_COOKIES`/`cookies.txt` **dan** isi `start.bat` (tanpa mencetak nilai rahasia). Tambah `--fix` untuk merapikan file cookie (cadangan dibuat otomatis) dan `--live` untuk tes sungguhan ke SauceNAO, Pixiv, Ollama, dan Gemini (kalau `ai_api_provider = gemini`).
 
 **File yang sengaja TIDAK ada di repo (lihat `.gitignore`) dan harus dibuat/disiapkan sendiri:** `start.bat`, `pengaturan.ini` (dibuat otomatis dari `pengaturan.contoh.ini`), `auth/`, `cookies.txt`, `user.json`, `dataplayerjudol.json`, `inves.json`, `fx.json`, `afk.json`, `taruhan.json`, `fumo.json` (koleksi gacha; dibuat otomatis saat pertama kali ada yang menarik), `status.json` (setelan + hitungan fitur status; dibuat otomatis saat pertama kali diubah/ada status diproses). Tanpa `start.bat`, bot tidak akan jalan — itu bukan bug.
 
@@ -41,8 +41,24 @@ Aturan: **lokal dulu, API opsi kedua.** Lokal tidak terpasang/gagal/dimatikan �
 
 - **`.hd`** (alias `.remini .upscale .waifu2x`): 2x, mesin dipilih lewat `hd_mesin` = `waifu2x` atau `realcugan` (satu saja yang dipakai), input maks `hd_input_maks_px` (bawaan 2560). Real-CUGAN: rilis <https://github.com/nihui/realcugan-ncnn-vulkan/releases> → `tools/realcugan/`. waifu2x: Unduh rilis Windows dari <https://github.com/nihui/waifu2x-ncnn-vulkan/releases>, ekstrak ke `tools/waifu2x/` (harus ada `waifu2x-ncnn-vulkan.exe` + folder `models-cunet`). Tanpa GPU Vulkan: `waifu2x_gpu = -1` (CPU, lambat).
 - **`.rembg`** (alias `.removebg .nobg`): `pip install "rembg[cli]" onnxruntime`; model diunduh otomatis saat pemakaian pertama.
-- **`.ai`**: Ollama dulu; cadangan = API kompatibel OpenAI (`ai_api_url`, `ai_api_key`, `ai_api_model`).
+- **`.ai`**: Ollama dulu; cadangan = API (`ai_api_provider` = `openai` atau `gemini`). `openai` memakai `ai_api_url` + `/chat/completions`; `gemini` memakai API resmi Google dan cukup `ai_api_key` (`ai_api_url` boleh kosong).
 - **API gambar**: POST multipart; hasil boleh gambar langsung, atau JSON berisi link/base64 (otomatis, atau tunjuk `*_api_hasil`). API yang harus polling (async) belum didukung. Key tidak pernah dicetak ke log/pesan.
+
+**Memakai Gemini untuk `.ai`:**
+
+1. Buat API key di <https://aistudio.google.com/apikey> (login akun Google, lalu *Create API key*).
+2. Buka `pengaturan.ini`, bagian `[ai]`, lalu isi seperti ini:
+
+   ```ini
+   ai_lokal = tidak
+   ai_api_provider = gemini
+   ai_api_key = kunci-gemini-kamu
+   ai_api_model = gemini-2.5-flash
+   ```
+
+   `ai_lokal = tidak` membuat bot melewati Ollama dan langsung ke Gemini. Kalau ingin Ollama tetap dicoba dulu, biarkan `ai_lokal = ya`.
+3. Jalankan ulang bot (`start.bat`), lalu tes dengan `.ai halo`. Mau memastikan key-nya dulu tanpa menjalankan bot? Jalankan `node cek-cookies.js --live` di terminal.
+4. `.aiprompt`, `.aitemp`, dan `.aiharga` tetap berlaku. Nama model Gemini diatur lewat `ai_api_model` (bukan `.aimodel`, yang khusus Ollama).
 
 ---
 
@@ -374,7 +390,7 @@ Lintas-file sengaja lewat `core.*` (lazy), jadi siklus `unduh ↔ gambar` aman.
 | `.play` / `.spotify` | `_inti/unduh.js` (`searchSongsYtm`, `downloadMusic`, `spotifyResolve`) |
 | `.pin` / `.pixiv` | `gambar/index.js` + `_inti/gambar.js`; cookie `PIXIV_COOKIE` (nilai harus diawali `PHPSESSID=`) |
 | Video Pinterest (`.pin <link>` / `.dl <link>`) gagal | log `📌 yt-dlp gagal ...` lalu `⚠️ Ambil langsung gagal ...`; cek `yt-dlp -U` (ekstraktor Pinterest sering diperbarui), `gallery-dl`, dan `fetchPinterestPinPage`/`extractPinVideoUrl` di `_inti/gambar.js` bila Pinterest mengubah struktur halaman |
-| Cookie/API terasa tidak jalan (IG/FB/X/Nico minta login, `.sauce`, Pixiv R-18, `.ai`) | `node cek-cookies.js` → baca temuan; `--fix` merapikan cookie, `--live` tes SauceNAO/Pixiv/Ollama |
+| Cookie/API terasa tidak jalan (IG/FB/X/Nico minta login, `.sauce`, Pixiv R-18, `.ai`) | `node cek-cookies.js` → baca temuan; `--fix` merapikan cookie, `--live` tes SauceNAO/Pixiv/Ollama/Gemini |
 | `.sauce` | `_inti/unduh.js` (`sauceNaoSearch`, `traceMoeSearch`); `SAUCENAO_API_KEY` |
 | AFK tidak muncul/tidak dicabut | `_inti/afk.js` (`afkOnMessage`), dipanggil di `handle()` langkah 3; data `afk.json`; perintah `afk/index.js` |
 | Sambutan member baru | `_inti/grup.js` (`welcomeMembers`); event di `start()`; pengaturan `.sambutmember` di `grup/index.js`; gambar `sambutmember.jpg` |
